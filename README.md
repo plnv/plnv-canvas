@@ -22,16 +22,9 @@ cd example && npm install && npx ng serve
 # в каталоге example также: npm run serve | npm start
 ```
 
-С корня репозитория:
+В [погодной сцене](example/README.md) две директивы рисуют на одном WebGL2-холсте. Первая отражает горы в озере, вторая рисует осадки. Включите «Ветер» и подуйте в микрофон, чтобы поднять волну. Звук обрабатывается локально. Доступен и [классический пример 2D](https://plnv.github.io/plnv-canvas/?classic=1).
 
-```bash
-npm run example        # сборка библиотеки в dist/ + ng serve в example/
-npm run example:serve  # только ng serve в example/
-```
-
-Скрипт `example` по-прежнему собирает библиотеку перед демо (полезно проверить `dist/` перед публикацией).
-
-После открытия в браузере вы увидите канвас с тестовым слоем и кнопку «Перерисовать».
+Для публикации на GitHub Pages выполните `npm run build:pages` в каталоге `example`. Результат появится в `docs/`.
 
 ## Подключение в приложение
 
@@ -43,7 +36,7 @@ npm install @plnv/canvas
 
 ### Базовый сценарий (2D)
 
-Родительский `<canvas>` задаёт контекст и `PlnvCanvasRenderService` для дерева шаблона. Элементы-слои — это директивы (или компоненты с той же логикой), которые **находятся внутри** `<canvas>` в шаблоне и наследуют `PlnvCanvasElement`: они регистрируют функцию отрисовки и порядок совпадает с порядком дочерних узлов в DOM.
+Родительский `<canvas>` задаёт контекст и `PlnvCanvasRenderService` для дерева шаблона. Элементы-слои — это директивы (или компоненты с той же логикой), которые **находятся внутри** `<canvas>` в шаблоне и наследуют `PlnvCanvasElement`: они регистрируют функцию отрисовки и отрисовка идёт от последнего дочернего узла к первому.
 
 Родителю канваса нужны ненулевые размеры (`clientWidth` / `clientHeight`), иначе при инициализации высота и ширина останутся некорректными.
 
@@ -51,7 +44,7 @@ npm install @plnv/canvas
 
 ```html
 <div class="chart-surface">
-  <canvas plnvCanvas2d [plnvCanvasRedraw]="redrawToken">
+  <canvas plnvCanvas2d [plnvCanvasRedraw]="redrawToken()">
     <canvas appMyLayer></canvas>
   </canvas>
 </div>
