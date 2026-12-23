@@ -1,74 +1,292 @@
-import { DOCUMENT } from '@angular/common';
-import { Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
-import { PlnvCanvas2dDirective } from '@plnv/canvas';
-import { MountainLayerDirective } from './mountain-layer.directive';
-import { SnowLayerDirective } from './snow-layer.directive';
-import { SunMoonLayerDirective } from './sun-moon-layer.directive';
+import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
+import { PlnvCanvas2dDirective, PlnvCanvasWebglDirective } from '@plnv/canvas';
+import { ClassicComponent } from './classic.component';
+import { Breath } from './breath';
+import { Glyph } from './icons';
+import { Air2D, AirLayer, Lake2D, LakeLayer, Playback } from './layers';
+import { City, findCities, Language, Observation, observation, places, Weather } from './weather';
+import { Scene } from './landscape';
 
-type ThemePreference = 'system' | 'light' | 'dark';
+const labels: Record<Weather | 'auto', [string, string]> = {
+  auto: ['Сейчас', 'Live'],
+  clear: ['Ясно', 'Clear'],
+  clouds: ['Облачно', 'Clouds'],
+  rain: ['Дождь', 'Rain'],
+  storm: ['Гроза', 'Storm'],
+  snow: ['Снег', 'Snow'],
+  fog: ['Туман', 'Fog'],
+};
+// Temp, apparent temp, humidity, wind. Used only in explicitly labelled previews.
+const samples: Record<Weather, number[]> = {
+  clear: [18, 17, 52, 2],
+  clouds: [12, 10, 75, 3],
+  rain: [8, 5, 89, 5],
+  storm: [17, 14, 92, 11],
+  snow: [-4, -9, 84, 4],
+  fog: [6, 5, 98, 1],
+};
+type Mode = keyof typeof labels;
+type Result = City & { detail?: string };
+const params = new URLSearchParams(location.search);
+const classic = params.has('classic');
 
 @Component({
-    selector: 'app-root',
-    imports: [
-        PlnvCanvas2dDirective,
-        SunMoonLayerDirective,
-        SnowLayerDirective,
-        MountainLayerDirective,
-    ],
-    templateUrl: './app.component.html',
-    styleUrl: './app.component.css',
+  selector: 'app-root',
+  imports: [
+    ClassicComponent,
+    Glyph,
+    PlnvCanvasWebglDirective,
+    PlnvCanvas2dDirective,
+    LakeLayer,
+    AirLayer,
+    Lake2D,
+    Air2D,
+  ],
+  templateUrl: './app.component.html',
+  styleUrl: './app.component.css',
+  host: { '(window:keydown.escape)': 'focusMode.set(false)' },
 })
 export class AppComponent {
-    private readonly document = inject(DOCUMENT);
-    private readonly destroyRef = inject(DestroyRef);
+  readonly classic = classic;
+  readonly modes = Object.keys(labels) as Mode[];
+  readonly lang = signal<Language>(params.get('lang') === 'en' ? 'en' : 'ru');
+  readonly webgl = signal(
+    !classic && !params.has('2d') && !!document.createElement('canvas').getContext('webgl2'),
+  );
+  readonly clock = new Playback();
+  readonly mic = new Breath(this.clock);
+  readonly listening = computed(() => ['on', 'quiet', 'asking'].includes(this.mic.state()));
+  readonly city = signal<City>(places[0]);
+  readonly reading = signal<Observation | null>(null);
+  readonly status = signal<'loading' | 'offline' | 'online'>('loading');
+  readonly now = signal(Date.now());
+  readonly mode = signal<Mode>('auto');
+  readonly override = signal<boolean | null>(null);
+  readonly paused = signal(matchMedia('(prefers-reduced-motion: reduce)').matches);
+  readonly visible = signal(!document.hidden);
+  readonly playing = computed(() => this.visible() && !this.paused());
+  readonly mountain = signal(true);
+  readonly water = signal(true);
+  readonly drops = signal(true);
+  readonly seed = signal(0);
+  readonly focusMode = signal(false);
+  readonly pixelScale = signal(1);
+  readonly results = signal<Result[]>(places);
+  readonly lookup = signal<'ready' | 'busy' | 'missing' | 'error' | 'denied'>('ready');
+  private controller?: AbortController;
+  private search?: AbortController;
+  private lookupTimer = 0;
+  private locationToken = 0;
+  private attempted = 0;
 
-    readonly redrawToken = signal(0);
-    readonly mountainsVisible = signal(true);
-    /** По умолчанию следуем ОС; кнопка переключает система → светлая → тёмная → система. */
-    readonly themePreference = signal<ThemePreference>('system');
-    readonly systemDark = signal(false);
+  readonly scene = computed<Scene>(() => {
+    const mode = this.mode(),
+      current = this.reading();
+    const weather = mode === 'auto' ? (current?.weather ?? 'rain') : mode;
+    const wind = mode === 'auto' && current ? current.wind : samples[weather][3];
+    return {
+      weather,
+      night: this.override() ?? current?.night ?? true,
+      water: this.water(),
+      mountains: this.mountain(),
+      droplets: this.drops(),
+      seed: this.seed(),
+      wind,
+    };
+  });
+  readonly metrics = computed(() => {
+    const observation = this.reading();
+    if (this.mode() === 'auto' && observation) return observation;
+    const [temp, feels, humidity, wind] = samples[this.scene().weather];
+    return { temp, feels, humidity, wind };
+  });
+  readonly preview = computed(() => this.mode() !== 'auto' || this.override() !== null);
+  readonly date = computed(() => {
+    const options: Intl.DateTimeFormatOptions = {
+      day: 'numeric',
+      month: 'long',
+      weekday: 'short',
+      timeZone: this.reading()?.zone ?? this.city().zone,
+    };
+    return new Intl.DateTimeFormat(this.text('ru-RU', 'en-GB'), options).format(this.now());
+  });
 
-    readonly themeButtonLabel = computed(() => {
-        switch (this.themePreference()) {
-            case 'system':
-                return 'Тема: как в системе';
-            case 'light':
-                return 'Тема: светлая';
-            case 'dark':
-                return 'Тема: тёмная';
-        }
+  constructor() {
+    if (classic) return;
+    const destroy = inject(DestroyRef);
+    effect(() => {
+      document.documentElement.lang = this.lang();
+      document.title = this.text('Погода', 'Weather') + ' · @plnv/canvas';
     });
+    effect(() => this.clock.setPlaying(this.playing()));
+    const resize = () => {
+      // Keep the fill rate bounded even on Retina and 4K displays.
+      const dpr = window.devicePixelRatio || 1;
+      const scale = Math.min(
+        1,
+        Math.sqrt(2300000 / (innerWidth * innerHeight)) / dpr,
+        3750 / (Math.max(innerWidth, innerHeight) * dpr),
+      );
+      this.pixelScale.set(scale);
+    };
+    const refresh = () => {
+      this.visible.set(!document.hidden);
+      if (document.hidden) this.mic.stop();
+      this.now.set(Date.now());
+      const ttl = this.status() === 'offline' ? 120000 : 900000;
+      if (!document.hidden && Date.now() - this.attempted >= ttl) this.load();
+    };
+    const disconnect = () => this.mic.stop();
+    window.addEventListener('pagehide', disconnect);
+    const reconnect = () => this.load();
+    resize();
+    window.addEventListener('resize', resize);
+    window.addEventListener('online', reconnect);
+    document.addEventListener('visibilitychange', refresh);
+    const ticker = window.setInterval(refresh, 15000);
+    this.load();
+    destroy.onDestroy(() => {
+      clearInterval(ticker);
+      window.removeEventListener('pagehide', disconnect);
+      this.mic.stop();
+      window.removeEventListener('resize', resize);
+      window.removeEventListener('online', reconnect);
+      document.removeEventListener('visibilitychange', refresh);
+      this.controller?.abort();
+      this.stopSearch();
+    });
+  }
 
-    constructor() {
-        const win = this.document.defaultView;
-        const mq = win?.matchMedia('(prefers-color-scheme: dark)');
-        const onSystem = () => {
-            this.systemDark.set(mq?.matches ?? false);
-        };
-        if (mq) {
-            onSystem();
-            mq.addEventListener('change', onSystem);
-            this.destroyRef.onDestroy(() => mq.removeEventListener('change', onSystem));
+  text(ru: string, en: string) {
+    return this.lang() === 'ru' ? ru : en;
+  }
+  label(mode: Mode) {
+    return this.text(...labels[mode]);
+  }
+  localTime(t: number) {
+    return new Intl.DateTimeFormat('en-GB', {
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: this.reading()?.zone ?? this.city().zone,
+    }).format(t);
+  }
+  selected(mode: Mode) {
+    return this.mode() === mode && (mode !== 'auto' || this.override() === null);
+  }
+  choose(mode: Mode) {
+    this.mode.set(mode);
+    if (mode === 'auto') {
+      this.override.set(null);
+      if (this.status() === 'offline') this.load();
+    }
+  }
+  shiftLight() {
+    const next = !this.scene().night;
+    this.override.set(next === (this.reading()?.night ?? true) ? null : next);
+  }
+  togglePause() {
+    this.mic.stop();
+    this.paused.update((value) => !value);
+  }
+  toggleMic() {
+    if (this.listening()) {
+      this.mic.stop();
+      return;
+    }
+    this.paused.set(false);
+    void this.mic.start();
+  }
+  toggleView() {
+    this.mic.stop();
+    this.focusMode.set(!this.focusMode());
+  }
+  point(e: PointerEvent) {
+    const { left, top, height } = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    this.clock.point((e.clientX - left) / height, (e.clientY - top) / height);
+  }
+  async load() {
+    this.controller?.abort();
+    const c = (this.controller = new AbortController());
+    this.attempted = Date.now();
+    const id = setTimeout(() => c.abort(), 8500);
+    if (!this.reading()) this.status.set('loading');
+    try {
+      const reading = await observation(this.city(), c.signal);
+      if (c === this.controller) {
+        this.reading.set(reading);
+        this.status.set('online');
+      }
+    } catch {
+      if (c === this.controller) this.status.set('offline');
+    } finally {
+      clearTimeout(id);
+    }
+  }
+
+  stopSearch() {
+    this.locationToken++;
+    clearTimeout(this.lookupTimer);
+    this.search?.abort();
+    this.search = undefined;
+    this.results.set(places);
+    this.lookup.set('ready');
+  }
+  pick(city: City, dialog: HTMLDialogElement) {
+    this.stopSearch();
+    dialog.close();
+    this.city.set(city);
+    this.reading.set(null);
+    this.mode.set('auto');
+    this.override.set(null);
+    this.load();
+  }
+  locate(dialog: HTMLDialogElement) {
+    this.stopSearch();
+    if (!navigator.geolocation) {
+      this.lookup.set('denied');
+      return;
+    }
+    this.lookup.set('busy');
+    const token = this.locationToken;
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        if (token !== this.locationToken || !dialog.open) return;
+        this.pick(
+          {
+            ru: 'Моё место',
+            en: 'My location',
+            zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+            lat: +coords.latitude.toFixed(2),
+            lon: +coords.longitude.toFixed(2),
+          },
+          dialog,
+        );
+      },
+      () => {
+        if (token === this.locationToken) this.lookup.set('denied');
+      },
+      { timeout: 8000, maximumAge: 300000 },
+    );
+  }
+  query(value: string) {
+    this.stopSearch();
+    if (value.trim().length < 2) return;
+    this.lookup.set('busy');
+    this.results.set([]);
+    const c = (this.search = new AbortController());
+    this.lookupTimer = window.setTimeout(async () => {
+      const id = setTimeout(() => c.abort(), 7000);
+      try {
+        const cities = await findCities(value.trim(), this.lang(), c.signal);
+        if (c === this.search && !c.signal.aborted) {
+          this.results.set(cities);
+          this.lookup.set(cities.length ? 'ready' : 'missing');
         }
-
-        effect(() => {
-            const pref = this.themePreference();
-            const sys = this.systemDark();
-            const dark = pref === 'dark' || (pref === 'system' && sys);
-            this.document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-            queueMicrotask(() => this.redrawToken.update((t) => t + 1));
-        });
-    }
-
-    cycleTheme(): void {
-        this.themePreference.update((m) => (m === 'system' ? 'light' : m === 'light' ? 'dark' : 'system'));
-    }
-
-    toggleMountains(): void {
-        this.mountainsVisible.update((v) => !v);
-    }
-
-    bumpRedraw(): void {
-        this.redrawToken.set(this.redrawToken() + 1);
-    }
+      } catch {
+        if (c === this.search) this.lookup.set('error');
+      } finally {
+        clearTimeout(id);
+      }
+    }, 350);
+  }
 }
