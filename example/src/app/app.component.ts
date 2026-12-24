@@ -179,6 +179,10 @@ export class AppComponent {
     const next = !this.scene().night;
     this.override.set(next === (this.reading()?.night ?? true) ? null : next);
   }
+  closeOnBackdrop(event: MouseEvent, dialog: HTMLDialogElement): void {
+    // Returning false from an Angular click listener also cancels nested checkbox clicks.
+    if (event.target === dialog) dialog.close();
+  }
   togglePause() {
     this.mic.stop();
     this.paused.update((value) => !value);

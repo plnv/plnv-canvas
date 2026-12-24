@@ -199,7 +199,7 @@ export class Lake2D extends Layer<C2> {
     for (let i = 0; i < h - y; i += step) {
       const dx =
         (this.scene.water ? Math.sin(i * 53 + t * 1.6) * i * 0.056 : 0) +
-        Math.sin(i * 0.27 + t * 6) * this.clock.gust * w * 0.024;
+        (this.scene.water ? Math.sin(i * 0.27 + t * 6) * this.clock.gust * w * 0.024 : 0);
       c.drawImage(
         this.atlas,
         0,

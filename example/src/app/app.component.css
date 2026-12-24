@@ -259,7 +259,7 @@ h1 {
   font-size: 13px;
 }
 .dock {
-  bottom: clamp(78px, 11vh, 146px);
+  bottom: clamp(70px, 11vh, 146px);
   justify-content: center;
   gap: 14px;
   pointer-events: none;
@@ -409,11 +409,70 @@ small {
   padding: 10px 0;
   color: var(--warm);
 }
+dialog {
+  margin: auto;
+}
+dialog.layers {
+  margin: max(14px, env(safe-area-inset-top)) max(14px, 3vw) auto auto;
+  width: min(355px, 92vw);
+}
+.layers::backdrop {
+  background: #0514281c;
+}
+.layers .head {
+  margin-bottom: 10px;
+}
+.layers label {
+  min-height: 51px;
+  user-select: none;
+  touch-action: manipulation;
+}
+.layers small {
+  display: block;
+  text-align: left;
+}
+.layers .option:is(a) {
+  font-size: 14px;
+  min-height: 40px;
+  color: #d3e2ef;
+}
+.preview-rain {
+  color: #b6dafe;
+  font-size: 13px;
+  min-height: 36px;
+  margin-right: 17px;
+}
 input[type='checkbox'] {
-  appearance: auto;
+  flex: none;
+  display: grid;
+  align-items: center;
+  width: 44px;
+  height: 26px;
+  border-radius: 20px;
+  cursor: pointer;
+  background: #435367;
+  padding: 3px;
+  transition: background .18s;
+}
+input[type='checkbox']::before {
+  content: '';
+  border-radius: 50%;
   width: 20px;
   height: 20px;
-  accent-color: var(--warm);
+  background: white;
+  box-shadow: 0 1px 5px #0003;
+  transition: transform .18s;
+}
+input[type='checkbox']:checked {
+  background: var(--warm);
+}
+input[type='checkbox']:checked::before {
+  background: #17283d;
+  transform: translateX(18px);
+}
+@media (forced-colors: active) {
+  input[type='checkbox'] { appearance: auto; }
+  input[type='checkbox']::before { content: none; }
 }
 @media (hover: hover) {
   .modes button:not([aria-pressed='true']):hover,
@@ -559,12 +618,7 @@ input[type='checkbox'] {
     min-width: 0;
     font-size: clamp(9px, 2.53vw, 12px);
   }
-  .transport {
-    position: absolute;
-    right: 2.7vw;
-    bottom: calc(100% + 13px);
-    flex-direction: row;
-  }
+
   footer,
   .expand {
     bottom: calc(19px + env(safe-area-inset-bottom));
@@ -645,91 +699,98 @@ input[type='checkbox'] {
 }
 .feedback {
   position: absolute;
-  bottom: calc(100% + 13px);
-  padding: 6px 9px 6px 17px;
+  right: 0;
+  top: calc(100% + 15px);
   display: flex;
   align-items: center;
-  gap: 12px;
-  pointer-events: auto;
+  gap: 10px;
+  max-width: 100%;
+  padding: 6px 6px 6px 17px;
+  background: #0c1b2ee0;
   font-size: 14px;
 }
 .feedback button {
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 50%;
+  background: #ffffff10;
 }
 .feedback b {
-  min-width: 40px;
+  min-width: 38px;
+  text-align: right;
   font-variant-numeric: tabular-nums;
+  color: var(--warm);
 }
 meter {
-  width: 90px;
+  width: 78px;
   accent-color: #ffc789;
 }
 meter::-webkit-meter-optimum-value {
   background: #ffc789;
 }
-@media (max-width: 1140px) {
-  .transport .mic {
-    width: 44px;
-    padding: 0;
+@media (min-width: 901px) and (max-width: 1150px) {
+  .modes button, .modes button:first-child {
+    padding-inline: clamp(5px, calc(5vw - 39px), 13px);
+    gap: 4px;
+    font-size: 13px;
   }
-  .mic span {
-    display: none;
-  }
+  .transport button { width: 40px; min-width: 40px; }
+  .transport .mic { padding-inline: 10px; }
 }
-@media (max-width: 900px) {
-  .transport {
-    flex-direction: row;
+@media (min-width: 621px) and (max-width: 900px) {
+  .transport { flex-direction: row; }
+  .transport .mic { padding-inline: 9px; font-size: 13px; }
+  .modes button, .modes button:first-child {
+    min-width: 0;
+    width: clamp(49px, calc((90vw - 217px) / 7), 62px);
   }
-  .transport .mic {
-    width: 34px;
-  }
+  .feedback { font-size: 13px; gap: 6px; }
+  meter { width: 50px; }
 }
 @media (max-width: 620px) {
   .feedback {
-    bottom: calc(100% + 62px);
-    max-width: 95%;
-    gap: 7px;
-    font-size: 12px;
-    padding: 3px 6px 3px 13px;
+    top: calc(100% + 13px);
+    left: 0;
+    padding: 4px 4px 4px 13px;
+    gap: 6px;
+    font-size: 13px;
   }
-  meter {
-    width: 54px;
+  .feedback span { flex: 1; }
+  .feedback b { min-width: 32px; }
+  meter { width: clamp(36px, 13vw, 65px); }
+  .mic-open .summary { top: calc(max(18px, env(safe-area-inset-top)) + 108px); }
+  .mic-open .date, .mic-open .notice { display: none; }
+  .transport {
+    position: absolute;
+    top: calc(100% + 13px);
+    right: calc(2.7vw + 47px);
+    flex-direction: row;
   }
-  .feedback b {
-    min-width: 32px;
-  }
-  .transport .mic {
-    width: auto;
-    padding: 0 12px;
-  }
-  .mic span {
-    display: inline;
-  }
+  .transport .mic { padding: 0 11px; font-size: 13px; }
+  .source { gap: 1px; align-items: flex-start; flex-direction: column; }
+  .source span, .source button { font-size: 10px; }
+  .dock { bottom: calc(78px + env(safe-area-inset-bottom)); }
+  footer, .expand { bottom: calc(25px + env(safe-area-inset-bottom)); }
+  footer { right: auto; }
 }
-@media (max-width: 990px) and (min-width: 901px) {
-  .transport button,
-  .transport .mic {
-    min-width: 36px;
-    width: 36px;
-  }
-  .modes button {
-    padding-inline: 7px;
-  }
+@media (max-width: 355px) {
+  .transport .mic { gap: 4px; padding: 0 7px; font-size: 12px; }
+  .transport { right: calc(2.7vw + 41px); }
+  .source { font-size: 10px; }
+  .feedback { font-size: 12px; }
 }
-@media (max-height: 500px) {
-  .feedback {
-    left: 10%;
-    bottom: calc(100% + 4px);
-    padding-block: 0;
-  }
+@media (max-height: 610px) and (max-width: 620px) {
+  .mic-open .metrics { display: none; }
+  .modes button, .modes button:first-child { height: 44px; }
+  .dock { bottom: calc(63px + env(safe-area-inset-bottom)); }
+  .transport { top: calc(100% + 5px); }
+  footer, .expand { bottom: calc(13px + env(safe-area-inset-bottom)); }
 }
-
-/* Keep the boat and its return path clear when the mic is open. */
-@media (max-width: 620px) and (min-height: 501px) {
-  .feedback {
-    position: fixed;
-    top: 47%;
-    bottom: auto;
-  }
+@media (max-height: 514px) and (min-width: 621px) {
+  .dock { bottom: 10px; }
+  footer { display: none; }
+  .expand { bottom: 76px; }
+  .summary { top: 16%; }
+  .notice { display: none; }
 }

@@ -92,7 +92,7 @@ void main() {
     float b=noise(p*vec2(7.7,4.7)+t*3.8)-.5;
     float r=(n*.72+a*.47+b*.31)*water;
     float swell=sin(pos.x*14.+z*28.-time*5.-breath.y*8.+n*1.8);
-    r+=breath.x*(swell*.53+a+b*.76);
+    r+=water*breath.x*(swell*.53+a+b*.76);
     // Intersect view rays with the lake. Waves expand in XZ, including off axis.
     vec2 world=lakePoint(screenPos);
     float footprint=max(length(dFdx(world)),length(dFdy(world)));
@@ -122,10 +122,10 @@ void main() {
     vec3 deep=mix(vec3(.029,.125,.159),vec3(.016,.052,.098),night);
     shade=mix(source*vec3(.73,.85,.96),deep,.16+.65*z);
     shade+=vec3(.25,.36,.48)*(.082+r*.16)*(1.-z*.7);
-    shade+=breath.x*vec3(.29,.50,.66)*smoothstep(.48,1.,r+.28*swell);
+    shade+=water*breath.x*vec3(.29,.50,.66)*smoothstep(.48,1.,r+.28*swell);
     shade+=max(0.,r-.36)*vec3(.18,.21,.23);
     shade+=vec3(.24,.32,.38)*max(0.,ripple+foam)-vec3(.13,.14,.15)*max(0.,-ripple);
-    if(rain){
+    if(rain && water>0.){
       vec2 rings=world*3.6;
       float age=fract(t*1.12+hash(floor(rings))*7.);
       float l=length(fract(rings)-.5);

@@ -1,4 +1,4 @@
-<main [class.focus]="focusMode()" [class.day]="!scene().night">
+<main [class.mic-open]="mic.state() !== 'off'" [class.focus]="focusMode()" [class.day]="!scene().night">
   <div class="view" aria-hidden="true" (pointermove)="point($event)" (pointerdown)="point($event)">
     <div
       class="surface"
@@ -66,6 +66,40 @@
         <glyph name="layers" /><span>{{ text('Слои', 'Layers') }}</span>
       </button>
     </div>
+    @if (mic.state() !== 'off') {
+      <div class="feedback glass">
+        <span role="status" id="micStatus">
+          @switch (mic.state()) {
+            @case ('asking') {
+              {{ text('Разрешите доступ к микрофону', 'Allow microphone access') }}
+            }
+            @case ('quiet') {
+              {{ text('Измеряю фоновый шум…', 'Measuring the room…') }}
+            }
+            @case ('unavailable') {
+              {{
+                text('Микрофон недоступен. Разрешите доступ в браузере.', 'Microphone unavailable. Check permissions.')
+              }}
+            }
+            @case ('on') {
+              {{ text('Подуйте в микрофон', 'Blow into the mic') }}
+            }
+          }
+        </span>
+        @if (mic.state() === 'on') {
+          <meter
+            min="0"
+            max="100"
+            [value]="mic.percent()"
+            [attr.aria-label]="text('Сила порыва', 'Gust strength')"
+          ></meter>
+          <b>{{ mic.percent() }}%</b>
+        }
+        <button (click)="mic.stop()" [attr.aria-label]="text('Закрыть и выключить', 'Dismiss and stop')">
+          <glyph name="close" />
+        </button>
+      </div>
+    }
   </header>
 
   <section class="summary" [attr.aria-label]="text('Погода', 'Weather')" aria-live="polite">
@@ -124,11 +158,12 @@
     <div class="glass transport">
       <button
         class="mic"
+        [attr.aria-describedby]="mic.state() !== 'off' ? 'micStatus' : null"
         [attr.aria-pressed]="listening()"
         (click)="toggleMic()"
         [title]="
           listening()
-            ? text('Выключить микрофон', 'Stop microphone')
+            ? text('Стоп · выключить микрофон', 'Stop microphone')
             : text(
                 'Подуйте в микрофон, чтобы сдвинуть лодку · звук остаётся на устройстве',
                 'Blow into the mic to move the boat · audio stays on device'
@@ -136,11 +171,11 @@
         "
         [attr.aria-label]="
           listening()
-            ? text('Выключить микрофон', 'Stop microphone')
-            : text('Включить ветер от дыхания', 'Blow to make wind')
+            ? text('Стоп · выключить микрофон', 'Stop microphone')
+            : text('Подуть в микрофон', 'Blow into the microphone')
         "
       >
-        <glyph name="mic" /><span>{{ text('Ветер', 'Blow') }}</span>
+        <glyph name="mic" /><span>{{ listening() ? text('Стоп', 'Stop') : text('Подуть', 'Blow') }}</span>
       </button>
       <button
         (click)="shiftLight()"
@@ -161,40 +196,6 @@
         <glyph [name]="paused() ? 'play' : 'pause'" />
       </button>
     </div>
-    @if (mic.state() !== 'off') {
-      <div class="feedback glass">
-        <span role="status">
-          @switch (mic.state()) {
-            @case ('asking') {
-              {{ text('Разрешите микрофон в браузере', 'Allow microphone access') }}
-            }
-            @case ('quiet') {
-              {{ text('Секунду тишины…', 'Measuring the room…') }}
-            }
-            @case ('unavailable') {
-              {{
-                text('Микрофон недоступен. Проверьте доступ.', 'Microphone unavailable. Check permissions.')
-              }}
-            }
-            @case ('on') {
-              {{ text('Подуйте на парус', 'Blow to sail') }}
-            }
-          }
-        </span>
-        @if (mic.state() === 'on') {
-          <meter
-            min="0"
-            max="100"
-            [value]="mic.percent()"
-            [attr.aria-label]="text('Сила порыва', 'Gust strength')"
-          ></meter>
-          <b>{{ mic.percent() }}%</b>
-        }
-        <button (click)="mic.stop()" [attr.aria-label]="text('Закрыть и выключить', 'Dismiss and stop')">
-          <glyph name="close" />
-        </button>
-      </div>
-    }
   </nav>
   <footer>
     <span class="source">
@@ -230,7 +231,7 @@
   #cities
   (close)="stopSearch(); search.value = ''"
   aria-labelledby="cityTitle"
-  (click)="$event.target === cities && cities.close()"
+  (click)="closeOnBackdrop($event, cities)"
 >
   <article>
     <div class="head">
@@ -284,7 +285,7 @@
     <p>Open-Meteo · GeoNames</p>
   </article>
 </dialog>
-<dialog #settings aria-labelledby="layerTitle" (click)="$event.target === settings && settings.close()">
+<dialog #settings aria-labelledby="layerTitle" class="layers" (click)="closeOnBackdrop($event, settings)">
   <article>
     <div class="head">
       <h2 id="layerTitle">{{ text('Слои сцены', 'Scene layers') }}</h2>
@@ -292,31 +293,32 @@
         <glyph name="close" />
       </button>
     </div>
-    <p>
-      {{
-        text(
-              'Проведите по воде, чтобы пустить круги. Коснитесь озера или включите «Ветер» и подуйте в микрофон, чтобы сдвинуть парусник.',
-              'Trace ripples across the water. Tap the lake or enable Blow and breathe into the mic to move the sailboat.'
-            )
-      }}
-    </p>
-    <label class="option"
-      >{{ text('Горные хребты', 'Mountain ranges')
-      }}<input type="checkbox" [checked]="mountain()" (change)="mountain.set(!mountain())"
-    /></label>
-    <label class="option"
-      >{{ text('Рябь на воде', 'Water ripples')
-      }}<input type="checkbox" [checked]="water()" (change)="water.set(!water())"
-    /></label>
+    <label class="option">
+      {{ text('Горные хребты', 'Mountain ranges') }}
+      <input #peaks type="checkbox" [checked]="mountain()" (change)="mountain.set(peaks.checked)" />
+    </label>
+    <label class="option">
+      {{ text('Рябь на воде', 'Water ripples') }}
+      <input #waves type="checkbox" [checked]="water()" (change)="water.set(waves.checked)" />
+    </label>
     @if (webgl()) {
-      <label class="option"
-        >{{ text('Капли на стекле в дождь', 'Raindrops on glass')
-        }}<input type="checkbox" [checked]="drops()" (change)="drops.set(!drops())"
-      /></label>
+      <label class="option">
+        <span>{{ text('Капли на стекле', 'Raindrops on glass') }}
+          <small>{{ text('В дождь и грозу', 'In rain and thunderstorms') }}</small>
+        </span>
+        <input #glass type="checkbox" [checked]="drops()" (change)="drops.set(glass.checked)" />
+      </label>
+      @if (scene().weather !== 'rain' && scene().weather !== 'storm') {
+        <button class="preview-rain" (click)="choose('rain')">
+          <glyph name="rain" />{{ text('Показать дождь', 'Preview rain') }}
+        </button>
+      }
     }
-    <button class="location" (click)="seed.set(seed() + 1); settings.close()">
+    <button class="location" (click)="mountain.set(true); seed.set(seed() + 1); settings.close()">
       <glyph name="dice" />{{ text('Новый рельеф', 'New terrain') }}
     </button>
+    <p>{{ text('Чтобы сдвинуть лодку, коснитесь воды или нажмите «Подуть» и разрешите доступ к микрофону.',
+        'Tap the water or choose Blow and blow into the microphone to move the boat.') }}</p>
     <a class="option" href="https://plnv.github.io/product-builder/" target="_blank" rel="noopener"
       >{{ text('Евгений Пальянов', 'Evgeny Palyanov') }} ↗</a
     >
