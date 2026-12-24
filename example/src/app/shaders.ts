@@ -1,3 +1,5 @@
+import { horizon, focal, waveCount } from './sailing';
+
 /** Full-screen triangle. UV (0,0) is at the top left of the painting. */
 export const screen = `#version 300 es
 out vec2 uv;
@@ -26,7 +28,19 @@ export const lake =
   common +
   `
 in vec2 uv;
-uniform sampler2D painting;
+uniform sampler2D painting, sloop;
+uniform vec4 boat, waves[${waveCount}];
+uniform float wake;
+const float horizon=${horizon}, focal=${focal};
+vec2 lakePoint(vec2 p){
+  return vec2(p.x-.5*ratio,focal)/(p.y-horizon);
+}
+vec4 sailAt(vec2 offset) {
+  float c=cos(boat.w), s=sin(boat.w);
+  vec2 local=mat2(c,-s,s,c)*offset;
+  vec2 st=(local+vec2(.5,1.125))*vec2(1.,.8);
+  return texture(sloop,st);
+}
 uniform float water, glass, shore;
 float noise(vec2 p){
   vec2 f=fract(p); f=f*f*(3.-2.*f);
@@ -64,6 +78,8 @@ void main() {
     drops*=1.-wipe*exp(-max(0.,time-cursor.z)*.62);
     q+=drops.xy*.029;
   }
+  vec2 screenPos=q*vec2(ratio,1.);
+  vec2 local=(screenPos-boat.xy)/boat.z;
   vec3 shade;
   float d=q.y-shore;
   if (d>=0.) {
@@ -77,13 +93,29 @@ void main() {
     float r=(n*.72+a*.47+b*.31)*water;
     float swell=sin(pos.x*14.+z*28.-time*5.-breath.y*8.+n*1.8);
     r+=breath.x*(swell*.53+a+b*.76);
-    float dt=time-cursor.z;
-    vec2 delta=(pos-cursor.xy)*vec2(.58,1.);
-    float dist=length(delta);
-    if(cursor.y>shore && dt<3.){
-      float wave=dist-dt*.17;
-      r+=cos(wave*220.)*exp(-sq(wave*25.)-dt*1.35)*.72;
+    // Intersect view rays with the lake. Waves expand in XZ, including off axis.
+    vec2 world=lakePoint(screenPos);
+    float footprint=max(length(dFdx(world)),length(dFdy(world)));
+    float visibility=1.-smoothstep(.021,.079,footprint);
+    float ripple=0.;
+    for(int i=0;i<${waveCount};i++){
+      vec4 source=waves[i];
+      float age=time-source.z;
+      if(source.w==0. || age<0. || age>2.4) continue;
+      vec2 offset=world-source.xy;
+      float radius=age*.55;
+      if(dot(offset,offset)>sq(radius+.28)) continue;
+      float dist=length(offset);
+      float u=dist-radius+n*.019+a*.009;
+      float packet=exp(-sq((u+.055)/(.112+age*.042)));
+      float phase=u*68.-u*u*55.;
+      ripple+=source.w*packet*cos(phase)*smoothstep(0.,.049,dist)*exp(-1.45*age);
     }
+    ripple*=water*visibility*smoothstep(0.,.012,d);
+    vec2 hull=world-lakePoint(boat.xy);
+    float trail=length(hull*vec2(.6,1.));
+    float foam=sin(trail*58.-time*4.)*exp(-trail*3.1)*(.13+.44*wake)*water;
+    r+=.38*ripple+foam;
     float distortion=(.006+z*.156)*r;
     vec2 u=vec2(q.x+distortion*.44/ratio,shore-abs(d*1.24+distortion)-.0018);
     vec3 source=texture(painting,u).rgb;
@@ -92,14 +124,25 @@ void main() {
     shade+=vec3(.25,.36,.48)*(.082+r*.16)*(1.-z*.7);
     shade+=breath.x*vec3(.29,.50,.66)*smoothstep(.48,1.,r+.28*swell);
     shade+=max(0.,r-.36)*vec3(.18,.21,.23);
+    shade+=vec3(.24,.32,.38)*max(0.,ripple+foam)-vec3(.13,.14,.15)*max(0.,-ripple);
     if(rain){
-      vec2 rings=pos*vec2(19.,69.)/(z+.73);
+      vec2 rings=world*3.6;
       float age=fract(t*1.12+hash(floor(rings))*7.);
       float l=length(fract(rings)-.5);
-      shade+=.075*(1.-smoothstep(.001,.036,abs(l-age*.47)))*(1.-age);
+      shade+=.09*visibility*(1.-smoothstep(.005,.063,abs(l-age*.47)))*(1.-age);
     }
+    // Mirror about the waterline. The reflected sail breaks up with the lake normals.
+    float depth=max(0.,local.y);
+    vec2 reflected=vec2(local.x+r*(.08+.39*depth),-depth*1.13+r*.105);
+    vec4 mirror=sailAt(reflected);
+    shade=mix(shade,mirror.rgb*vec3(.78,.89,.98),
+      mirror.a*step(0.,local.y)*.64*exp(-depth*1.8));
+    shade*=1.-.56*exp(-sq(local.x*2.7)-sq(local.y*23.));
+    shade+=vec3(.77,.85,.92)*(.16+.48*wake)*exp(-sq((local.y+.008-r*.04)*87.)-sq(local.x*2.1));
   } else shade=texture(painting,q).rgb;
 
+  vec4 sail=sailAt(local);
+  shade=mix(shade,sail.rgb*mix(vec3(1.),vec3(.91,.83,.77),night),sail.a);
   if(effect==4 || rain) {
     float mist=noise(pos*vec2(3.,12.)-vec2(time*.03,0.));
     float altitude=exp(-sq((q.y-.58)*9.));

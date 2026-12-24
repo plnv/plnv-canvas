@@ -1,6 +1,5 @@
 import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { PlnvCanvas2dDirective, PlnvCanvasWebglDirective } from '@plnv/canvas';
-import { ClassicComponent } from './classic.component';
 import { Breath } from './breath';
 import { Glyph } from './icons';
 import { Air2D, AirLayer, Lake2D, LakeLayer, Playback } from './layers';
@@ -28,12 +27,10 @@ const samples: Record<Weather, number[]> = {
 type Mode = keyof typeof labels;
 type Result = City & { detail?: string };
 const params = new URLSearchParams(location.search);
-const classic = params.has('classic');
 
 @Component({
   selector: 'app-root',
   imports: [
-    ClassicComponent,
     Glyph,
     PlnvCanvasWebglDirective,
     PlnvCanvas2dDirective,
@@ -47,11 +44,10 @@ const classic = params.has('classic');
   host: { '(window:keydown.escape)': 'focusMode.set(false)' },
 })
 export class AppComponent {
-  readonly classic = classic;
   readonly modes = Object.keys(labels) as Mode[];
   readonly lang = signal<Language>(params.get('lang') === 'en' ? 'en' : 'ru');
   readonly webgl = signal(
-    !classic && !params.has('2d') && !!document.createElement('canvas').getContext('webgl2'),
+    !params.has('2d') && !!document.createElement('canvas').getContext('webgl2'),
   );
   readonly clock = new Playback();
   readonly mic = new Breath(this.clock);
@@ -112,7 +108,6 @@ export class AppComponent {
   });
 
   constructor() {
-    if (classic) return;
     const destroy = inject(DestroyRef);
     effect(() => {
       document.documentElement.lang = this.lang();
@@ -201,8 +196,15 @@ export class AppComponent {
     this.focusMode.set(!this.focusMode());
   }
   point(e: PointerEvent) {
-    const { left, top, height } = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    this.clock.point((e.clientX - left) / height, (e.clientY - top) / height);
+    const { left, top, width, height } = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    if (height > 0) {
+      this.clock.point(
+        (e.clientX - left) / height,
+        (e.clientY - top) / height,
+        width / height,
+        e.type === 'pointerdown',
+      );
+    }
   }
   async load() {
     this.controller?.abort();

@@ -1,336 +1,326 @@
-@if (classic) {
-  <classic-demo />
-} @else {
-  <main [class.focus]="focusMode()" [class.day]="!scene().night">
-    <div class="view" aria-hidden="true" (pointermove)="point($event)" (pointerdown)="point($event)">
-      <div
-        class="surface"
-        [style.width.%]="pixelScale() * 100"
-        [style.height.%]="pixelScale() * 100"
-        [style.transform]="'scale(' + 1 / pixelScale() + ')'"
-      >
-        @if (webgl()) {
-          <canvas plnvCanvasWebgl (webglcontextlost)="webgl.set(false)">
-            <span
-              airLayer
-              [scene]="scene()"
-              [clock]="clock"
-              [moving]="playing()"
-              (gpuError)="webgl.set(false)"
-            ></span>
-            <span
-              lakeLayer
-              [scene]="scene()"
-              [clock]="clock"
-              [moving]="playing()"
-              (gpuError)="webgl.set(false)"
-            ></span>
-          </canvas>
-        } @else {
-          <canvas plnvCanvas2d>
-            <span air2d [scene]="scene()" [clock]="clock" [moving]="playing()"></span>
-            <span lake2d [scene]="scene()" [clock]="clock" [moving]="playing()"></span>
-          </canvas>
-        }
-      </div>
-    </div>
-    <div class="vignette"></div>
-    <header>
-      <a class="brand" href="https://github.com/plnv/plnv-canvas" target="_blank" rel="noopener">
-        <svg width="37" height="32" viewBox="0 0 42 36" aria-hidden="true" fill="currentColor">
-          <path
-            d="M1 10 21 0l20 10-20 10zM1 18l5-2.5L21 23l15-7.5 5 2.5-20 10zM1 26l5-2.5L21 31l15-7.5 5 2.5-20 10z"
-          />
-        </svg>
-        <span>plnv<span class="slash">/</span>canvas</span>
-      </a>
-      <div class="tools">
-        <button
-          class="circle language"
-          (click)="lang.set(lang() === 'ru' ? 'en' : 'ru')"
-          [title]="text('English', 'Русский')"
-        >
-          {{ text('EN', 'RU') }}
-        </button>
-        <a
-          class="circle"
-          href="https://github.com/plnv/plnv-canvas/tree/main/example/src/app"
-          title="GitHub"
-          aria-label="GitHub"
-          target="_blank"
-          rel="noopener"
-          ><glyph name="github"
-        /></a>
-        <button
-          class="glass configure"
-          (click)="settings.showModal()"
-          [attr.aria-label]="text('Слои', 'Layers')"
-        >
-          <glyph name="layers" /><span>{{ text('Слои', 'Layers') }}</span>
-        </button>
-      </div>
-    </header>
-
-    <section class="summary" [attr.aria-label]="text('Погода', 'Weather')" aria-live="polite">
-      <button class="city" (click)="cities.showModal()" [title]="text('Выбрать город', 'Select city')">
-        <span>{{ city()[lang()] }}</span
-        ><glyph name="chevron" />
-      </button>
-      <div class="date">{{ date() }} &nbsp;·&nbsp; {{ localTime(now()) }}</div>
-      <div class="reading">
-        @if (status() === 'loading' && !preview()) {
-          <h1> …</h1>
-        } @else {
-          <h1>{{ metrics().temp }}°</h1>
-          <div class="description">
-            <strong
-              ><glyph [name]="scene().weather === 'clear' && scene().night ? 'moon' : scene().weather" />{{
-                label(scene().weather)
-              }}</strong
-            >
-            <span>{{ text('Ощущается как', 'Feels like') }} {{ metrics().feels }}°</span>
-          </div>
-        }
-      </div>
-      @if (status() !== 'loading' || preview()) {
-        <div class="metrics">
-          <span [title]="text('Ветер', 'Wind')"
-            ><glyph name="wind" /> {{ metrics().wind }} {{ text('м/с', 'm/s') }}</span
-          >
-          <span [title]="text('Влажность', 'Humidity')"><glyph name="drop" /> {{ metrics().humidity }}%</span>
-        </div>
-      }
-      @if (preview() || (status() === 'offline' && !reading())) {
-        <div class="notice">
-          {{
-            preview()
-              ? text('Демо погоды', 'Weather preview')
-              : text('Нет связи · демоданные', 'Offline · sample data')
-          }}
-        </div>
-      }
-    </section>
-
-    <nav class="dock" [attr.aria-label]="text('Сценарии погоды', 'Weather scenarios')">
-      <div class="glass modes">
-        @for (item of modes; track item) {
-          <button (click)="choose(item)" [attr.aria-pressed]="selected(item)" [title]="label(item)">
-            @if (item === 'auto') {
-              <i [class.online]="status() === 'online'"></i>
-            } @else {
-              <glyph [name]="item === 'clear' && scene().night ? 'moon' : item" />
-            }
-            <span>{{ label(item) }}</span>
-          </button>
-        }
-      </div>
-      <div class="glass transport">
-        <button
-          class="mic"
-          [attr.aria-pressed]="listening()"
-          (click)="toggleMic()"
-          [title]="
-            listening()
-              ? text('Выключить микрофон', 'Stop microphone')
-              : text(
-                  'Ветер от дыхания · звук остаётся на устройстве',
-                  'Blow to make wind · audio stays on device'
-                )
-          "
-          [attr.aria-label]="
-            listening()
-              ? text('Выключить микрофон', 'Stop microphone')
-              : text('Включить ветер от дыхания', 'Blow to make wind')
-          "
-        >
-          <glyph name="mic" /><span>{{ text('Ветер', 'Blow') }}</span>
-        </button>
-        <button
-          (click)="shiftLight()"
-          [title]="
-            scene().night ? text('Включить день', 'Switch to day') : text('Включить ночь', 'Switch to night')
-          "
-          [attr.aria-label]="
-            scene().night ? text('Включить день', 'Switch to day') : text('Включить ночь', 'Switch to night')
-          "
-        >
-          <glyph [name]="scene().night ? 'clear' : 'moon'" />
-        </button>
-        <button
-          (click)="togglePause()"
-          [attr.aria-label]="paused() ? text('Запустить', 'Play') : text('Пауза', 'Pause')"
-          [title]="paused() ? text('Запустить', 'Play') : text('Пауза', 'Pause')"
-        >
-          <glyph [name]="paused() ? 'play' : 'pause'" />
-        </button>
-      </div>
-      @if (mic.state() !== 'off') {
-        <div class="feedback glass">
-          <span role="status">
-            @switch (mic.state()) {
-              @case ('asking') {
-                {{ text('Разрешите микрофон в браузере', 'Allow microphone access') }}
-              }
-              @case ('quiet') {
-                {{ text('Секунду тишины…', 'Measuring the room…') }}
-              }
-              @case ('unavailable') {
-                {{
-                  text('Микрофон недоступен. Проверьте доступ.', 'Microphone unavailable. Check permissions.')
-                }}
-              }
-              @case ('on') {
-                {{ text('Дуньте в микрофон', 'Blow into the mic') }}
-              }
-            }
-          </span>
-          @if (mic.state() === 'on') {
-            <meter
-              min="0"
-              max="100"
-              [value]="mic.percent()"
-              [attr.aria-label]="text('Сила порыва', 'Gust strength')"
-            ></meter>
-            <b>{{ mic.percent() }}%</b>
-          }
-          <button (click)="mic.stop()" [attr.aria-label]="text('Закрыть и выключить', 'Dismiss and stop')">
-            <glyph name="close" />
-          </button>
-        </div>
-      }
-    </nav>
-    <footer>
-      <span class="source">
-        <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo ↗</a>
-        @if (status() === 'offline') {
-          @if (reading()) {
-            <span>{{ text('Данные на', 'As of') }} {{ localTime(reading()!.stamp) }}</span>
-          }
-          <button (click)="load()">{{ text('Обновить', 'Retry') }}</button>
-        } @else if (status() === 'online') {
-          <span>{{ localTime(reading()!.stamp) }}</span>
-        } @else {
-          <span>{{ text('Обновление…', 'Updating…') }}</span>
-        }
-      </span>
-      <span class="renderer">{{ webgl() ? 'WebGL 2' : 'Canvas 2D' }} &nbsp; / &nbsp; Angular 21</span>
-    </footer>
-    <button
-      class="circle expand"
-      (click)="toggleView()"
-      [attr.aria-label]="
-        focusMode() ? text('Показать интерфейс', 'Show controls') : text('Скрыть интерфейс', 'Hide controls')
-      "
-      [title]="
-        focusMode() ? text('Показать интерфейс', 'Show controls') : text('Скрыть интерфейс', 'Hide controls')
-      "
+<main [class.focus]="focusMode()" [class.day]="!scene().night">
+  <div class="view" aria-hidden="true" (pointermove)="point($event)" (pointerdown)="point($event)">
+    <div
+      class="surface"
+      [style.width.%]="pixelScale() * 100"
+      [style.height.%]="pixelScale() * 100"
+      [style.transform]="'scale(' + 1 / pixelScale() + ')'"
     >
-      <glyph [name]="focusMode() ? 'shrink' : 'expand'" />
-    </button>
-  </main>
-
-  <dialog
-    #cities
-    (close)="stopSearch(); search.value = ''"
-    aria-labelledby="cityTitle"
-    (click)="$event.target === cities && cities.close()"
-  >
-    <article>
-      <div class="head">
-        <h2 id="cityTitle">{{ text('Где смотрим погоду?', 'Choose a location') }}</h2>
-        <button (click)="cities.close()" [attr.aria-label]="text('Закрыть', 'Close')">
-          <glyph name="close" />
-        </button>
-      </div>
-      <label class="search"
-        ><glyph name="search" /><input
-          autofocus
-          #search
-          type="search"
-          autocomplete="off"
-          [placeholder]="text('Найти город', 'Find a city')"
-          [attr.aria-label]="text('Найти город', 'Find a city')"
-          (input)="query(search.value)"
-      /></label>
-      <button class="location" (click)="locate(cities)">
-        <glyph name="locate" />{{ text('Моё местоположение', 'Use my location') }}
-      </button>
-      <p>
-        {{
-          text(
-            'По нажатию передадим Open-Meteo координаты, округлённые до сотых градуса.',
-            'On request, coordinates rounded to 0.01° are sent to Open-Meteo.'
-          )
-        }}
-      </p>
-      <div role="status">
-        @switch (lookup()) {
-          @case ('denied') {
-            {{ text('Геолокация недоступна. Выберите город.', 'Location unavailable. Choose a city.') }}
-          }
-          @case ('error') {
-            {{ text('Поиск недоступен. Попробуйте ещё раз.', 'Search unavailable. Try again.') }}
-          }
-          @case ('missing') {
-            {{ text('Город не найден', 'No cities found') }}
-          }
-          @case ('busy') {
-            {{ text('Ищем…', 'Searching…') }}
-          }
-        }
-      </div>
-      @for (cityOption of results(); track $index) {
-        <button class="option" (click)="pick(cityOption, cities)">
-          {{ cityOption[lang()] }}<small>{{ cityOption.detail }}</small>
-        </button>
-      }
-      <p>Open-Meteo · GeoNames</p>
-    </article>
-  </dialog>
-  <dialog #settings aria-labelledby="layerTitle" (click)="$event.target === settings && settings.close()">
-    <article>
-      <div class="head">
-        <h2 id="layerTitle">{{ text('Слои сцены', 'Scene layers') }}</h2>
-        <button (click)="settings.close()" [attr.aria-label]="text('Закрыть', 'Close')">
-          <glyph name="close" />
-        </button>
-      </div>
-      <p>
-        {{
-          webgl()
-            ? text(
-                'Два слоя WebGL2 на одном холсте. Двигайте курсором по осадкам или коснитесь воды.',
-                'Two WebGL2 layers on one canvas. Move through the particles or touch the water.'
-              )
-            : text(
-                'Два слоя Canvas 2D. Двигайте курсором по осадкам.',
-                'Two Canvas 2D layers. Move the pointer through the particles.'
-              )
-        }}
-      </p>
-      <label class="option"
-        >{{ text('Горные хребты', 'Mountain ranges')
-        }}<input type="checkbox" [checked]="mountain()" (change)="mountain.set(!mountain())"
-      /></label>
-      <label class="option"
-        >{{ text('Рябь на воде', 'Water ripples')
-        }}<input type="checkbox" [checked]="water()" (change)="water.set(!water())"
-      /></label>
       @if (webgl()) {
-        <label class="option"
-          >{{ text('Капли на стекле в дождь', 'Raindrops on glass')
-          }}<input type="checkbox" [checked]="drops()" (change)="drops.set(!drops())"
-        /></label>
+        <canvas plnvCanvasWebgl (webglcontextlost)="webgl.set(false)">
+          <span
+            airLayer
+            [scene]="scene()"
+            [clock]="clock"
+            [moving]="playing()"
+            (gpuError)="webgl.set(false)"
+          ></span>
+          <span
+            lakeLayer
+            [scene]="scene()"
+            [clock]="clock"
+            [moving]="playing()"
+            (gpuError)="webgl.set(false)"
+          ></span>
+        </canvas>
+      } @else {
+        <canvas plnvCanvas2d>
+          <span air2d [scene]="scene()" [clock]="clock" [moving]="playing()"></span>
+          <span lake2d [scene]="scene()" [clock]="clock" [moving]="playing()"></span>
+        </canvas>
       }
-      <button class="location" (click)="seed.set(seed() + 1); settings.close()">
-        <glyph name="dice" />{{ text('Новый рельеф', 'New terrain') }}
+    </div>
+  </div>
+  <div class="vignette"></div>
+  <header>
+    <a class="brand" href="https://github.com/plnv/plnv-canvas" target="_blank" rel="noopener">
+      <svg width="37" height="32" viewBox="0 0 42 36" aria-hidden="true" fill="currentColor">
+        <path
+          d="M1 10 21 0l20 10-20 10zM1 18l5-2.5L21 23l15-7.5 5 2.5-20 10zM1 26l5-2.5L21 31l15-7.5 5 2.5-20 10z"
+        />
+      </svg>
+      <span>plnv<span class="slash">/</span>canvas</span>
+    </a>
+    <div class="tools">
+      <button
+        class="circle language"
+        (click)="lang.set(lang() === 'ru' ? 'en' : 'ru')"
+        [title]="text('English', 'Русский')"
+      >
+        {{ text('EN', 'RU') }}
       </button>
-      <a class="option" href="?classic=1"
-        >{{ text('Первая версия на Canvas 2D', 'Original 2D example') }} ↗</a
+      <a
+        class="circle"
+        href="https://github.com/plnv/plnv-canvas/tree/main/example/src/app"
+        title="GitHub"
+        aria-label="GitHub"
+        target="_blank"
+        rel="noopener"
+        ><glyph name="github"
+      /></a>
+      <button
+        class="glass configure"
+        (click)="settings.showModal()"
+        [attr.aria-label]="text('Слои', 'Layers')"
       >
-      <a class="option" href="https://plnv.github.io/product-builder/" target="_blank" rel="noopener"
-        >{{ text('Евгений Пальянов', 'Evgeny Palyanov') }} ↗</a
+        <glyph name="layers" /><span>{{ text('Слои', 'Layers') }}</span>
+      </button>
+    </div>
+  </header>
+
+  <section class="summary" [attr.aria-label]="text('Погода', 'Weather')" aria-live="polite">
+    <button class="city" (click)="cities.showModal()" [title]="text('Выбрать город', 'Select city')">
+      <span>{{ city()[lang()] }}</span
+      ><glyph name="chevron" />
+    </button>
+    <div class="date">{{ date() }} &nbsp;·&nbsp; {{ localTime(now()) }}</div>
+    <div class="reading">
+      @if (status() === 'loading' && !preview()) {
+        <h1> …</h1>
+      } @else {
+        <h1>{{ metrics().temp }}°</h1>
+        <div class="description">
+          <strong
+            ><glyph [name]="scene().weather === 'clear' && scene().night ? 'moon' : scene().weather" />{{
+              label(scene().weather)
+            }}</strong
+          >
+          <span>{{ text('Ощущается как', 'Feels like') }} {{ metrics().feels }}°</span>
+        </div>
+      }
+    </div>
+    @if (status() !== 'loading' || preview()) {
+      <div class="metrics">
+        <span [title]="text('Ветер', 'Wind')"
+          ><glyph name="wind" /> {{ metrics().wind }} {{ text('м/с', 'm/s') }}</span
+        >
+        <span [title]="text('Влажность', 'Humidity')"><glyph name="drop" /> {{ metrics().humidity }}%</span>
+      </div>
+    }
+    @if (preview() || (status() === 'offline' && !reading())) {
+      <div class="notice">
+        {{
+          preview()
+            ? text('Демо погоды', 'Weather preview')
+            : text('Нет связи · демоданные', 'Offline · sample data')
+        }}
+      </div>
+    }
+  </section>
+
+  <nav class="dock" [attr.aria-label]="text('Сценарии погоды', 'Weather scenarios')">
+    <div class="glass modes">
+      @for (item of modes; track item) {
+        <button (click)="choose(item)" [attr.aria-pressed]="selected(item)" [title]="label(item)">
+          @if (item === 'auto') {
+            <i [class.online]="status() === 'online'"></i>
+          } @else {
+            <glyph [name]="item === 'clear' && scene().night ? 'moon' : item" />
+          }
+          <span>{{ label(item) }}</span>
+        </button>
+      }
+    </div>
+    <div class="glass transport">
+      <button
+        class="mic"
+        [attr.aria-pressed]="listening()"
+        (click)="toggleMic()"
+        [title]="
+          listening()
+            ? text('Выключить микрофон', 'Stop microphone')
+            : text(
+                'Подуйте в микрофон, чтобы сдвинуть лодку · звук остаётся на устройстве',
+                'Blow into the mic to move the boat · audio stays on device'
+              )
+        "
+        [attr.aria-label]="
+          listening()
+            ? text('Выключить микрофон', 'Stop microphone')
+            : text('Включить ветер от дыхания', 'Blow to make wind')
+        "
       >
-    </article>
-  </dialog>
-}
+        <glyph name="mic" /><span>{{ text('Ветер', 'Blow') }}</span>
+      </button>
+      <button
+        (click)="shiftLight()"
+        [title]="
+          scene().night ? text('Включить день', 'Switch to day') : text('Включить ночь', 'Switch to night')
+        "
+        [attr.aria-label]="
+          scene().night ? text('Включить день', 'Switch to day') : text('Включить ночь', 'Switch to night')
+        "
+      >
+        <glyph [name]="scene().night ? 'clear' : 'moon'" />
+      </button>
+      <button
+        (click)="togglePause()"
+        [attr.aria-label]="paused() ? text('Запустить', 'Play') : text('Пауза', 'Pause')"
+        [title]="paused() ? text('Запустить', 'Play') : text('Пауза', 'Pause')"
+      >
+        <glyph [name]="paused() ? 'play' : 'pause'" />
+      </button>
+    </div>
+    @if (mic.state() !== 'off') {
+      <div class="feedback glass">
+        <span role="status">
+          @switch (mic.state()) {
+            @case ('asking') {
+              {{ text('Разрешите микрофон в браузере', 'Allow microphone access') }}
+            }
+            @case ('quiet') {
+              {{ text('Секунду тишины…', 'Measuring the room…') }}
+            }
+            @case ('unavailable') {
+              {{
+                text('Микрофон недоступен. Проверьте доступ.', 'Microphone unavailable. Check permissions.')
+              }}
+            }
+            @case ('on') {
+              {{ text('Подуйте на парус', 'Blow to sail') }}
+            }
+          }
+        </span>
+        @if (mic.state() === 'on') {
+          <meter
+            min="0"
+            max="100"
+            [value]="mic.percent()"
+            [attr.aria-label]="text('Сила порыва', 'Gust strength')"
+          ></meter>
+          <b>{{ mic.percent() }}%</b>
+        }
+        <button (click)="mic.stop()" [attr.aria-label]="text('Закрыть и выключить', 'Dismiss and stop')">
+          <glyph name="close" />
+        </button>
+      </div>
+    }
+  </nav>
+  <footer>
+    <span class="source">
+      <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo ↗</a>
+      @if (status() === 'offline') {
+        @if (reading()) {
+          <span>{{ text('Данные на', 'As of') }} {{ localTime(reading()!.stamp) }}</span>
+        }
+        <button (click)="load()">{{ text('Обновить', 'Retry') }}</button>
+      } @else if (status() === 'online') {
+        <span>{{ localTime(reading()!.stamp) }}</span>
+      } @else {
+        <span>{{ text('Обновление…', 'Updating…') }}</span>
+      }
+    </span>
+    <span class="renderer">{{ webgl() ? 'WebGL 2' : 'Canvas 2D' }} &nbsp; / &nbsp; Angular 21</span>
+  </footer>
+  <button
+    class="circle expand"
+    (click)="toggleView()"
+    [attr.aria-label]="
+      focusMode() ? text('Показать интерфейс', 'Show controls') : text('Скрыть интерфейс', 'Hide controls')
+    "
+    [title]="
+      focusMode() ? text('Показать интерфейс', 'Show controls') : text('Скрыть интерфейс', 'Hide controls')
+    "
+  >
+    <glyph [name]="focusMode() ? 'shrink' : 'expand'" />
+  </button>
+</main>
+
+<dialog
+  #cities
+  (close)="stopSearch(); search.value = ''"
+  aria-labelledby="cityTitle"
+  (click)="$event.target === cities && cities.close()"
+>
+  <article>
+    <div class="head">
+      <h2 id="cityTitle">{{ text('Где смотрим погоду?', 'Choose a location') }}</h2>
+      <button (click)="cities.close()" [attr.aria-label]="text('Закрыть', 'Close')">
+        <glyph name="close" />
+      </button>
+    </div>
+    <label class="search"
+      ><glyph name="search" /><input
+        autofocus
+        #search
+        type="search"
+        autocomplete="off"
+        [placeholder]="text('Найти город', 'Find a city')"
+        [attr.aria-label]="text('Найти город', 'Find a city')"
+        (input)="query(search.value)"
+    /></label>
+    <button class="location" (click)="locate(cities)">
+      <glyph name="locate" />{{ text('Моё местоположение', 'Use my location') }}
+    </button>
+    <p>
+      {{
+        text(
+          'По нажатию передадим Open-Meteo координаты, округлённые до сотых градуса.',
+          'On request, coordinates rounded to 0.01° are sent to Open-Meteo.'
+        )
+      }}
+    </p>
+    <div role="status">
+      @switch (lookup()) {
+        @case ('denied') {
+          {{ text('Геолокация недоступна. Выберите город.', 'Location unavailable. Choose a city.') }}
+        }
+        @case ('error') {
+          {{ text('Поиск недоступен. Попробуйте ещё раз.', 'Search unavailable. Try again.') }}
+        }
+        @case ('missing') {
+          {{ text('Город не найден', 'No cities found') }}
+        }
+        @case ('busy') {
+          {{ text('Ищем…', 'Searching…') }}
+        }
+      }
+    </div>
+    @for (cityOption of results(); track $index) {
+      <button class="option" (click)="pick(cityOption, cities)">
+        {{ cityOption[lang()] }}<small>{{ cityOption.detail }}</small>
+      </button>
+    }
+    <p>Open-Meteo · GeoNames</p>
+  </article>
+</dialog>
+<dialog #settings aria-labelledby="layerTitle" (click)="$event.target === settings && settings.close()">
+  <article>
+    <div class="head">
+      <h2 id="layerTitle">{{ text('Слои сцены', 'Scene layers') }}</h2>
+      <button (click)="settings.close()" [attr.aria-label]="text('Закрыть', 'Close')">
+        <glyph name="close" />
+      </button>
+    </div>
+    <p>
+      {{
+        text(
+              'Проведите по воде, чтобы пустить круги. Коснитесь озера или включите «Ветер» и подуйте в микрофон, чтобы сдвинуть парусник.',
+              'Trace ripples across the water. Tap the lake or enable Blow and breathe into the mic to move the sailboat.'
+            )
+      }}
+    </p>
+    <label class="option"
+      >{{ text('Горные хребты', 'Mountain ranges')
+      }}<input type="checkbox" [checked]="mountain()" (change)="mountain.set(!mountain())"
+    /></label>
+    <label class="option"
+      >{{ text('Рябь на воде', 'Water ripples')
+      }}<input type="checkbox" [checked]="water()" (change)="water.set(!water())"
+    /></label>
+    @if (webgl()) {
+      <label class="option"
+        >{{ text('Капли на стекле в дождь', 'Raindrops on glass')
+        }}<input type="checkbox" [checked]="drops()" (change)="drops.set(!drops())"
+      /></label>
+    }
+    <button class="location" (click)="seed.set(seed() + 1); settings.close()">
+      <glyph name="dice" />{{ text('Новый рельеф', 'New terrain') }}
+    </button>
+    <a class="option" href="https://plnv.github.io/product-builder/" target="_blank" rel="noopener"
+      >{{ text('Евгений Пальянов', 'Evgeny Palyanov') }} ↗</a
+    >
+    <a class="option" href="mailto:i-fly@mail.ru">i-fly@mail.ru</a>
+    <a class="option" href="tel:+79219483544">+7 921 948-35-44</a>
+  </article>
+</dialog>

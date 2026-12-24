@@ -724,3 +724,12 @@ meter::-webkit-meter-optimum-value {
     padding-block: 0;
   }
 }
+
+/* Keep the boat and its return path clear when the mic is open. */
+@media (max-width: 620px) and (min-height: 501px) {
+  .feedback {
+    position: fixed;
+    top: 47%;
+    bottom: auto;
+  }
+}

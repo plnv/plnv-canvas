@@ -1,0 +1,157 @@
+import { shore } from './landscape';
+
+// Screen coordinates use viewport height as the unit on both axes.
+// The camera sits one world unit above the lake, looking along +Z.
+export const horizon = shore - 0.079;
+export const focal = 0.84;
+export const waveCount = 12;
+const speed = 0.55;
+
+export function onLake(x: number, y: number, ratio: number) {
+  const z = focal / (y - horizon);
+  return { x: (x - ratio / 2) * z / focal, z };
+}
+
+export class Sailing {
+  readonly waves = new Float32Array(waveCount * 4);
+  private index = 0;
+  private last = -10;
+  private prevX = 0;
+  private prevY = 0;
+  private previous = 0;
+  private drift = 0;
+  private velocity = 0;
+  private aspect = 0;
+  private impulse = 0;
+
+  touch(x: number, y: number, ratio: number, t: number, tap: boolean) {
+    if (tap && y > shore) this.impulse = Math.min(1, this.impulse + 0.45);
+    if (y <= shore || y > 1) return;
+    if (!tap && (t - this.last < 0.09 || Math.hypot(x - this.prevX, y - this.prevY) < 0.009)) return;
+    const p = onLake(x, y, ratio);
+    this.waves.set([p.x, p.z, t, tap ? 1 : 0.62], this.index * 4);
+    this.index = (this.index + 1) % waveCount;
+    this.last = t;
+    this.prevX = x;
+    this.prevY = y;
+  }
+
+  frame(time: number, aspect: number, gust: number) {
+    if (this.aspect && Math.abs(aspect - this.aspect) > 0.001) this.waves.fill(0);
+    this.aspect = aspect;
+    // A damped mooring line. Substeps keep the response stable on slower GPUs.
+    let remaining = Math.min(0.5, time - this.previous);
+    this.previous = time;
+    while (remaining > 0) {
+      const dt = Math.min(remaining, 1 / 90);
+      const pressure = Math.min(1, gust + this.impulse);
+      this.velocity += (10 * (pressure - this.drift) - 4.1 * this.velocity) * dt;
+      this.drift += this.velocity * dt;
+      this.impulse *= Math.exp(-2.2 * dt);
+      remaining -= dt;
+    }
+    const sail = Math.min(0.117, aspect * 0.185);
+    const bob = Math.sin(time * 1.83) + 0.4 * Math.sin(time * 3.17);
+    const x = aspect * (0.328 + this.drift * 0.315) + sail * Math.sin(time * 0.78) * 0.057;
+    const y = (aspect < 0.8 ? 0.724 : 0.752) + sail * (bob * 0.014 - 0.09 * this.drift);
+    const heel = 0.028 * Math.cos(time * 1.83) + 0.074 * gust + 0.032 * this.velocity;
+    return { x, y, sail, heel, wake: Math.min(1, Math.abs(this.velocity) + gust * 0.5) };
+  }
+}
+
+// Draw at a fixed resolution, with the waterline at (128, 288).
+// Both renderers use the same material for the hull, rigging and reflected sails.
+export function makeSloop() {
+  const art = document.createElement('canvas');
+  art.width = 256;
+  art.height = 320;
+  const c = art.getContext('2d')!;
+  const paint = (d: string, fill: string | CanvasGradient, line = '', width = 2) => {
+    const path = new Path2D(d);
+    if (fill) { c.fillStyle = fill; c.fill(path); }
+    if (line) { c.strokeStyle = line; c.lineWidth = width; c.stroke(path); }
+  };
+  function silk(a: number, b: number, colors: string[]) {
+    const g = c.createLinearGradient(a, 0, b, 0);
+    colors.forEach((v, i) => g.addColorStop(i / (colors.length - 1), v));
+    return g;
+  }
+  c.lineJoin = 'round';
+  paint('M21 254L124 28L239 253M124 45L85 265', '', '#172c3e', 1.8);
+  paint('M124 261L124 14', '', '#39262b', 5);
+  paint('M126 258L126 16', '', '#ffdea2', 1.6);
+  paint('M121 17 Q101 11 76 24 L121 29Z', '#ef5733');
+  paint('M119 37 Q43 143 24 222 Q83 214 119 231Z',
+    silk(24, 120, ['#ab583d','#e79c60','#ffdb95','#fff1c8','#f0b879']), '#fff0bd');
+  paint('M134 57 Q171 159 149 231 Q184 219 231 235Z',
+    silk(136, 232, ['#bb7448','#ffe7b0','#fff2c6','#f3ac64']), '#ffe9bb');
+  paint('M49 156Q75 146 119 157M34 193Q62 184 119 196M77 106Q94 105 119 110M154 173Q176 162 198 174M153 203Q183 197 213 202', '', '#8a492946', 2);
+  paint('M20 225L124 235', '', '#422833', 4);
+  paint('M69 261L85 240H152L181 258Z', '#283444', '#e3b277');
+  paint('M94 245H112V254H88ZM130 245H150L162 254H130Z', '#ffe8a8');
+  paint('M14 252Q112 270 244 246L212 280Q183 292 57 287L30 278Z',
+    silk(12, 244, ['#0c182b','#203446','#0f1f30','#080f20']), '#071522', 3);
+  paint('M16 253Q117 274 243 247', '', '#dc8343', 7);
+  paint('M16 250Q117 271 243 244', '', '#ffe5ae', 3);
+  paint('M36 277Q117 287 220 272', '', '#a84b29', 5);
+  const lamp = c.createRadialGradient(58, 244, 2, 58, 244, 39);
+  lamp.addColorStop(0, '#fff3ae');
+  lamp.addColorStop(0.18, '#ffab4bd4');
+  lamp.addColorStop(1, '#ff873500');
+  c.fillStyle = lamp;
+  c.fillRect(18, 204, 80, 80);
+  return art;
+}
+
+export function paintSurface(
+  c: CanvasRenderingContext2D, art: HTMLCanvasElement, model: Sailing,
+  w: number, h: number, t: number, gust: number, water: boolean,
+) {
+  const boat = model.frame(t, w / h, gust);
+  c.save();
+  c.beginPath();
+  c.rect(0, shore * h, w, h);
+  c.clip();
+  if (water) {
+    const waves = model.waves;
+    for (let i = 0; i < waves.length; i += 4) {
+      const age = t - waves[i + 2];
+      if (!waves[i + 3] || age < 0 || age > 2.4) continue;
+      for (let j = 0; j < 3; j++) {
+        const radius = speed * age - j * 0.087;
+        if (radius <= 0) continue;
+        c.beginPath();
+        for (let k = 0; k <= 80; k++) {
+          const a = k * Math.PI / 40;
+          const depth = waves[i + 1] + radius * Math.sin(a);
+          const x = waves[i] + radius * Math.cos(a);
+          c.lineTo(w / 2 + h * focal * x / depth, h * (horizon + focal / depth));
+        }
+        c.strokeStyle = j === 1 ? '#0d273c' : '#dbf0ff';
+        c.globalAlpha = 0.53 * waves[i + 3] * Math.exp(-age * 1.6 - j * 0.33);
+        c.stroke();
+      }
+    }
+  }
+  c.restore();
+  c.save();
+  c.translate(boat.x * h, boat.y * h);
+  const k = boat.sail * h / 256;
+  c.scale(k, k);
+  c.fillStyle = '#06172780';
+  c.beginPath();
+  c.ellipse(0, 0, 124, 10, 0, 0, 2 * Math.PI);
+  c.fill();
+  c.save();
+  c.scale(1, -0.8);
+  c.rotate(boat.heel);
+  for (let i = 0; i < 288; i += 5) {
+    c.globalAlpha = 0.42 * Math.pow(i / 288, 1.6);
+    const dx = water ? Math.sin(i * 42 + t * 3) * (8 + (288 - i) * 0.12) : 0;
+    c.drawImage(art, 0, i, 256, 5, -128 + dx, -288 + i, 256, 5);
+  }
+  c.restore();
+  c.rotate(boat.heel);
+  c.drawImage(art, -128, -288);
+  c.restore();
+}
