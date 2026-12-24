@@ -52,10 +52,10 @@ export class Sailing {
     }
     const sail = Math.min(0.117, aspect * 0.185);
     const bob = Math.sin(time * 1.83) + 0.4 * Math.sin(time * 3.17);
-    const x = aspect * (0.328 + this.drift * 0.315) + sail * Math.sin(time * 0.78) * 0.057;
-    const y = (aspect < 0.8 ? 0.724 : 0.752) + sail * (bob * 0.014 - 0.09 * this.drift);
+    const x = aspect * (0.49 + this.drift * 0.31) + sail * Math.sin(time * 0.78) * 0.057;
+    const y = (aspect < 0.8 ? 0.724 : 0.752) + sail * (bob * 0.014 - 0.09 * Math.abs(this.drift));
     const heel = 0.028 * Math.cos(time * 1.83) + 0.074 * gust + 0.032 * this.velocity;
-    return { x, y, sail, heel, wake: Math.min(1, Math.abs(this.velocity) + gust * 0.5) };
+    return { x, y, sail, heel, wake: Math.min(1, Math.abs(this.velocity) + Math.abs(gust) * 0.5) };
   }
 }
 

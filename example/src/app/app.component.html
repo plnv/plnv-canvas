@@ -1,4 +1,4 @@
-<main [class.mic-open]="mic.state() !== 'off'" [class.focus]="focusMode()" [class.day]="!scene().night">
+<main [class.focus]="focusMode()" [class.day]="!scene().night">
   <div class="view" aria-hidden="true" (pointermove)="point($event)" (pointerdown)="point($event)">
     <div
       class="surface"
@@ -66,40 +66,6 @@
         <glyph name="layers" /><span>{{ text('Слои', 'Layers') }}</span>
       </button>
     </div>
-    @if (mic.state() !== 'off') {
-      <div class="feedback glass">
-        <span role="status" id="micStatus">
-          @switch (mic.state()) {
-            @case ('asking') {
-              {{ text('Разрешите доступ к микрофону', 'Allow microphone access') }}
-            }
-            @case ('quiet') {
-              {{ text('Измеряю фоновый шум…', 'Measuring the room…') }}
-            }
-            @case ('unavailable') {
-              {{
-                text('Микрофон недоступен. Разрешите доступ в браузере.', 'Microphone unavailable. Check permissions.')
-              }}
-            }
-            @case ('on') {
-              {{ text('Подуйте в микрофон', 'Blow into the mic') }}
-            }
-          }
-        </span>
-        @if (mic.state() === 'on') {
-          <meter
-            min="0"
-            max="100"
-            [value]="mic.percent()"
-            [attr.aria-label]="text('Сила порыва', 'Gust strength')"
-          ></meter>
-          <b>{{ mic.percent() }}%</b>
-        }
-        <button (click)="mic.stop()" [attr.aria-label]="text('Закрыть и выключить', 'Dismiss and stop')">
-          <glyph name="close" />
-        </button>
-      </div>
-    }
   </header>
 
   <section class="summary" [attr.aria-label]="text('Погода', 'Weather')" aria-live="polite">
@@ -158,24 +124,15 @@
     <div class="glass transport">
       <button
         class="mic"
-        [attr.aria-describedby]="mic.state() !== 'off' ? 'micStatus' : null"
-        [attr.aria-pressed]="listening()"
+        [attr.aria-pressed]="listening() && !mic.suspended()"
+        [attr.data-state]="mic.state()"
+        [class.blocked]="mic.state() === 'unavailable'"
+        [style.--level]="mic.percent() + '%'"
         (click)="toggleMic()"
-        [title]="
-          listening()
-            ? text('Стоп · выключить микрофон', 'Stop microphone')
-            : text(
-                'Подуйте в микрофон, чтобы сдвинуть лодку · звук остаётся на устройстве',
-                'Blow into the mic to move the boat · audio stays on device'
-              )
-        "
-        [attr.aria-label]="
-          listening()
-            ? text('Стоп · выключить микрофон', 'Stop microphone')
-            : text('Подуть в микрофон', 'Blow into the microphone')
-        "
+        [title]="micLabel()"
+        [attr.aria-label]="micLabel()"
       >
-        <glyph name="mic" /><span>{{ listening() ? text('Стоп', 'Stop') : text('Подуть', 'Blow') }}</span>
+        <glyph name="mic" />
       </button>
       <button
         (click)="shiftLight()"
@@ -317,8 +274,8 @@
     <button class="location" (click)="mountain.set(true); seed.set(seed() + 1); settings.close()">
       <glyph name="dice" />{{ text('Новый рельеф', 'New terrain') }}
     </button>
-    <p>{{ text('Чтобы сдвинуть лодку, коснитесь воды или нажмите «Подуть» и разрешите доступ к микрофону.',
-        'Tap the water or choose Blow and blow into the microphone to move the boat.') }}</p>
+    <p>{{ text('Стереомикрофон двигает лодку в сторону более громкого канала. С моно работает сила порыва. Звук остаётся на устройстве.',
+        'The boat follows the louder channel in stereo. Mono controls gust strength. Audio stays on your device.') }}</p>
     <a class="option" href="https://plnv.github.io/product-builder/" target="_blank" rel="noopener"
       >{{ text('Евгений Пальянов', 'Evgeny Palyanov') }} ↗</a
     >

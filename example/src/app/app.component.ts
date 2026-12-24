@@ -50,7 +50,17 @@ export class AppComponent {
     !params.has('2d') && !!document.createElement('canvas').getContext('webgl2'),
   );
   readonly clock = new Playback();
+  private readonly preference = matchMedia('(prefers-color-scheme: dark)');
+  readonly dark = signal(this.preference.matches);
   readonly mic = new Breath(this.clock);
+  readonly micLabel = computed(() => {
+    this.lang();
+    if (this.mic.suspended()) return this.text('Включить микрофон', 'Enable microphone');
+    if (this.mic.state() === 'unavailable') return this.text('Микрофон недоступен. Повторить', 'Microphone unavailable. Retry');
+    if (!this.listening()) return this.text('Включить микрофон', 'Enable microphone');
+    const mode = this.mic.stereo() ? this.text('стерео', 'stereo') : this.text('моно', 'mono');
+    return this.text('Выключить микрофон', 'Mute microphone') + ' · ' + mode;
+  });
   readonly listening = computed(() => ['on', 'quiet', 'asking'].includes(this.mic.state()));
   readonly city = signal<City>(places[0]);
   readonly reading = signal<Observation | null>(null);
@@ -78,11 +88,11 @@ export class AppComponent {
   readonly scene = computed<Scene>(() => {
     const mode = this.mode(),
       current = this.reading();
-    const weather = mode === 'auto' ? (current?.weather ?? 'rain') : mode;
+    const weather = mode === 'auto' ? (current?.weather ?? 'clear') : mode;
     const wind = mode === 'auto' && current ? current.wind : samples[weather][3];
     return {
       weather,
-      night: this.override() ?? current?.night ?? true,
+      night: this.override() ?? this.dark(),
       water: this.water(),
       mountains: this.mountain(),
       droplets: this.drops(),
@@ -109,6 +119,18 @@ export class AppComponent {
 
   constructor() {
     const destroy = inject(DestroyRef);
+    const followTheme = () => {
+      this.dark.set(this.preference.matches);
+      this.override.set(null);
+    };
+    this.preference.addEventListener('change', followTheme);
+    destroy.onDestroy(() => this.preference.removeEventListener('change', followTheme));
+    effect(() => {
+      const night = this.scene().night;
+      document.documentElement.dataset['theme'] = night ? 'dark' : 'light';
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', night ? '#0b1a2e' : '#dae9f3');
+    });
+    if (!document.hidden) void this.mic.start();
     effect(() => {
       document.documentElement.lang = this.lang();
       document.title = this.text('Погода', 'Weather') + ' · @plnv/canvas';
@@ -177,7 +199,7 @@ export class AppComponent {
   }
   shiftLight() {
     const next = !this.scene().night;
-    this.override.set(next === (this.reading()?.night ?? true) ? null : next);
+    this.override.set(next === this.dark() ? null : next);
   }
   closeOnBackdrop(event: MouseEvent, dialog: HTMLDialogElement): void {
     // Returning false from an Angular click listener also cancels nested checkbox clicks.
@@ -188,6 +210,10 @@ export class AppComponent {
     this.paused.update((value) => !value);
   }
   toggleMic() {
+    if (this.mic.suspended()) {
+      this.mic.resume();
+      return;
+    }
     if (this.listening()) {
       this.mic.stop();
       return;
