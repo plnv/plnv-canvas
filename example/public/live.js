@@ -43,11 +43,22 @@ if(!lake){
   status.textContent='…';pending=null;to=null
   const s=ws=new WebSocket('wss://'+host+'/chat')
   s.onopen=()=>s.send(JSON.stringify(admin?{key}:{hello:true}))
-  s.onclose=()=>{if(s===ws)offline()}
+  s.onclose=()=>{if(s===ws){send.disabled=true;status.textContent=ru?'Нет связи с чатом. Напишите в Telegram.':'Connection lost. Reach me on Telegram.'}}
   s.onmessage=e=>{
    if(s!==ws)return
    const m=JSON.parse(e.data)
-   if(m.stats){status.textContent='Online · UTC';line(m.stats.map(r=>r.day+' '+r.event+' '+r.n).join('\n')||'0');return}
+   if(m.stats){
+    status.textContent='На связи · статистика за 7 дней'
+    const labels={view:'Просмотры',engaged:'Активны 30 с',demo:'Демо',contact:'Контакты',chat:'Чат'}
+    const week=new Date(Date.now()-6*86400000).toISOString().slice(0,10)
+    for(const [id,title] of [['portfolio','Портфолио'],['lake','Озеро']]){
+     const total=type=>m.stats.filter(r=>r.day>=week&&r.event===id+'.'+type).reduce((n,r)=>n+r.n,0)
+     line(title+' · '+total('view')+' просмотров')
+     line(['engaged','demo',...(id==='portfolio'?['contact','chat']:[])].map(k=>labels[k]+'  '+total(k)).join('  ·  '))
+    }
+    line('UTC · обновить статистику можно при повторном входе')
+    return
+   }
    if('online' in m){if(!m.online)return offline();send.disabled=false;status.textContent=ru?'В сети · диалог до закрытия окна':'Online · session only'}
    if(m.text){
     const p=line(m.from.slice(0,8)+' · '+m.text)

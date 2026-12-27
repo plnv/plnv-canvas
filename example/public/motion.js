@@ -4,7 +4,7 @@ function mount(){
  const b=document.createElement('button'),note=document.createElement('output')
  const t=(ru,en)=>document.documentElement.lang==='en'?en:ru
  b.innerHTML='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 6h4l2-3h6l2 3h4q2 0 2 2v10q0 2-2 2H3q-2 0-2-2V8q0-2 2-2Z"/><circle cx="12" cy="13" r="4"/></svg>'
- b.style.cssText='display:grid;place-items:center;min-width:36px;width:40px'
+ b.style.cssText='display:grid;place-items:center;min-width:36px;width:40px;height:40px;align-self:center;border-radius:50%;cursor:pointer;color:inherit'
  note.style.cssText='position:fixed;top:32%;left:50%;transform:translateX(-50%);width:max-content;max-width:85vw;text-align:center;padding:10px 16px;border-radius:20px;background:#102338e8;color:white;font:14px/1.4 system-ui;pointer-events:none;z-index:10'
  note.hidden=true
  mic.after(b);document.body.append(note)
@@ -13,7 +13,7 @@ function mount(){
  function label(){
  b.title=video?t('Выключить камеру','Stop camera'):t('Камера · управляйте водой движением руки. Видео остаётся на устройстве','Camera · wave to stir the lake. Video stays on device')
  b.setAttribute('aria-label',b.title);b.setAttribute('aria-pressed',String(!!video))
- b.style.background=video?'#127567':'';b.style.color=video?'white':''
+ b.style.background=video?'#127567':'';b.style.color=video?'white':'inherit'
  }
  function stop(){
  generation++;clearInterval(timer);note.hidden=true
