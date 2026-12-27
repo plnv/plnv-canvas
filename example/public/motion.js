@@ -8,6 +8,7 @@ function mount(){
   const note=document.querySelector('.hand-note')
   const cursor=document.querySelector('.hand-cursor')
   const text=(ru,en)=>document.documentElement.lang==='en'?en:ru
+  const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
   let session,noticeTimer
   function notify(message,ms=3500){
     clearTimeout(noticeTimer)
@@ -43,10 +44,16 @@ function mount(){
     const video=document.createElement('video')
     video.playsInline=true
     video.muted=true
+    if(ios){
+      video.autoplay=true
+      video.setAttribute('aria-hidden','true')
+      video.style.cssText='position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none'
+      document.body.append(video)
+    }
     let worker,detector,frameId,lossTimer,timeout,usingFallback=false,pending=false
     let lastFrame=-1,lastSeen=-1,gesture=new Pinch()
     let freshFrame=false
-    const videoFrames=typeof video.requestVideoFrameCallback==='function'
+    const videoFrames=!ios&&typeof video.requestVideoFrameCallback==='function'
     const current={
       close(){
         clearTimeout(lossTimer)
@@ -57,6 +64,7 @@ function mount(){
         detector?.close()
         video.srcObject?.getTracks().forEach(track=>track.stop())
         video.srcObject=null
+        video.remove()
       }
     }
     session=current
@@ -68,17 +76,21 @@ function mount(){
       stop()
       notify(camera?text('Не удалось включить жесты','Hand tracking failed'):text('Камера недоступна. Потяни парус вручную','Camera unavailable. Drag the sail instead'))
     }
+    function showHand(){
+      notify(text('Отведи руку от камеры, чтобы ладонь и пальцы были видны целиком.','Show your whole hand, including your fingertips. Move back from the camera.'),0)
+    }
     function lose(){
       lastSeen=-1
       gesture=new Pinch()
       release()
+      showHand()
     }
     function result(sample,at){
       pending=false
       // If the camera advanced during inference, take its latest frame now
       // rather than waiting one more video interval or storing bitmaps.
       if(freshFrame && worker)capture()
-      if(performance.now()-at>180)return
+      if(worker&&performance.now()-at>180)return
       if(!sample){
         if(lastSeen>=0&&at-lastSeen>105)lose()
         return
@@ -95,7 +107,8 @@ function mount(){
       if(button.dataset.tracking!==state){
         cursor.dataset.state=button.dataset.tracking=state
         if(state==='held')notify('',0)
-        else if(state==='near')notify(detail.closed ? text('Разожми пальцы','Open your fingers') : text('Сведи пальцы','Pinch to grab'),2100)
+        else if(state==='near')notify(detail.closed ? text('Разожми пальцы','Open your fingers') : text('Сведи большой и указательный пальцы','Pinch your thumb and index finger'),3500)
+        else notify(text('Двигай рукой, чтобы навести кольцо на парус','Move your hand to aim the ring at the sail'),4500)
       }
       cursor.style.transform='translate3d('+detail.x*innerWidth+'px,'+detail.y*innerHeight+'px,0)'
       cursor.classList.toggle('pinched',detail.closed)
@@ -108,8 +121,9 @@ function mount(){
       schedule()
       const mediaTime=meta?.mediaTime??video.currentTime
       // Drop intermediate frames, never enqueue a backlog of camera images.
-      if(mediaTime===lastFrame)return
-      lastFrame=mediaTime
+      if(!ios&&mediaTime===lastFrame)return
+      if(ios&&now-lastFrame<33)return
+      lastFrame=ios?now:mediaTime
       freshFrame=true
       if(!pending)capture()
     }
@@ -138,7 +152,7 @@ function mount(){
     function ready(){
       clearTimeout(timeout)
       button.removeAttribute('aria-busy')
-      notify(text('Наведи кольцо на парус и сведи пальцы','Aim at the sail and pinch'),4700)
+      showHand()
       pending=false
       if(!started){started=true;schedule()}
     }
@@ -159,7 +173,7 @@ function mount(){
     }
     try{
       const stream=await navigator.mediaDevices.getUserMedia({
-        video:{width:{ideal:640},height:{ideal:480},facingMode:'user',frameRate:{ideal:60,max:60}},audio:false
+        video:{width:{ideal:640},height:{ideal:480},facingMode:'user',frameRate:{ideal:ios?30:60,max:60}},audio:false
       })
       if(session!==current){stream.getTracks().forEach(track=>track.stop());return}
       video.srcObject=stream
@@ -167,7 +181,7 @@ function mount(){
       await video.play()
       if(session!==current)return
       notify(text('Включаю жесты…','Starting hand tracking…'),0)
-      if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap)return fallback()
+      if(ios||!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap)return fallback()
       try{
         const thread=worker=new Worker(new URL('./hand-worker.js?v=2',import.meta.url))
         timeout=setTimeout(fallback,17000)
