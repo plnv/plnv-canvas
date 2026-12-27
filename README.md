@@ -8,9 +8,9 @@
 
 Наведите кольцо на парус. Когда оно станет бирюзовым, сведите большой и указательный пальцы. Поднимите лодку, махните рукой и разожмите пальцы. А теперь попробуйте просто отпустить её с той же высоты.
 
-Демо запрашивает камеру и микрофон. Видео и звук обрабатываются на устройстве. Без разрешений можно водить по воде мышью или пальцем.
+Демо запрашивает камеру и микрофон. Видео и звук обрабатываются на устройстве. Без разрешений тоже можно бросать парусник. Потяните за парус мышью или пальцем и отпустите на ходу.
 
-**How it works** · [Hand tracking](example/public/motion.js) · [Throw physics](example/src/app/sailing.ts) · [Water shaders](example/src/app/shaders.ts) · [Web Audio](example/src/app/breath.ts)
+**How it works** · [Hand tracking](example/public/motion.js) · [Pinch detection](example/public/pinch.mjs) · [Throw physics](example/src/app/sailing.ts) · [Water shaders](example/src/app/shaders.ts) · [Web Audio](example/src/app/breath.ts)
 
 ## Требования
 

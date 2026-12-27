@@ -30,6 +30,8 @@ export class Sailing {
   constructor(private random: () => number = Math.random) {}
   private grabbed = false;
   private grabTime = -1;
+  private pinchAt = -1;
+  private pointer = false;
   private dx = 0;
   private dy = 0;
   private targetX = 0;
@@ -57,14 +59,21 @@ export class Sailing {
     this.fall = vy * gain;
   }
 
-  grip(x: number, y: number, closed: boolean, start: boolean, time: number, cancelled = false) {
+  grip(x: number, y: number, closed: boolean, start: boolean, time: number, cancelled = false, pointer = false) {
+    if (this.grabbed && pointer !== this.pointer) return 'inactive';
     const boat = this.pose;
-    const near = boat.sail > 0 && Math.hypot((x - boat.x) / 1.15, y - boat.y + boat.sail * .48) < boat.sail * .94;
+    const near = boat.sail > 0 && Math.hypot((x - boat.x) / .96, y - boat.y + boat.sail * .49)
+      < Math.max(boat.sail * (pointer ? .70 : .85), pointer ? .046 : .068);
+    // A closing finger can reach the sail a frame after the pinch starts.
+    // Once that window passes, require a new pinch to pick it up.
+    if (start) this.pinchAt = time;
     if (!closed) {
+      this.pinchAt = -1;
       if (this.grabbed) this.release(cancelled ? Infinity : time);
     }
-    else if (start && near) {
+    else if (!this.grabbed && near && (start || (!pointer && time - this.pinchAt < .075))) {
       this.grabbed = true;
+      this.pointer = pointer;
       this.impact = 0;
       this.trail.length = 0;
       this.dx = boat.x - x;
@@ -125,13 +134,13 @@ export class Sailing {
     }
     const scale = homeZ / (homeZ + this.distance);
     const waterline = horizon + (home - horizon) * scale;
-    const sail = Math.min(0.117, aspect * 0.185) * scale;
+    const sail = Math.min(.178, aspect * .275) * scale;
     const edge = sail * .6 / aspect;
-    if (this.grabbed && time - this.grabTime > .32) this.release(Infinity);
+    if (this.grabbed && !this.pointer && time - this.grabTime > .24) this.release(Infinity);
     while (remaining > 0) {
       const dt = Math.min(remaining, 1 / 90);
       if (this.grabbed) {
-        const k = 1 - Math.exp(-34 * dt);
+        const k = 1 - Math.exp(-78 * dt);
         this.drift += ((this.targetX / aspect - .49) / .31 - this.drift) * k;
         this.height += (Math.max(0, waterline - this.targetY) - this.height) * k;
         remaining -= dt;
@@ -169,7 +178,7 @@ export class Sailing {
     const splash = this.impact * Math.exp(-5 * this.impactAge);
     const rebound = splash * Math.sin(17 * this.impactAge);
     const bob = Math.sin(time * 1.83) + 0.4 * Math.sin(time * 3.17);
-    const x = aspect * (0.49 + this.drift * 0.31) + sail * Math.sin(time * 0.78) * 0.057;
+    const x = aspect * (0.49 + this.drift * 0.31) + (this.grabbed ? 0 : sail * Math.sin(time * 0.78) * 0.057);
     const y = waterline - this.height + sail * (rebound * .16 + bob * 0.014 - 0.09 * Math.abs(this.drift));
     const heel = 0.028 * Math.cos(time * 1.83) + 0.018 * gust + 0.09 * rebound + .16 * Math.tanh(this.velocity * (this.height ? .7 : .2));
     this.pose = { x, y, sail };

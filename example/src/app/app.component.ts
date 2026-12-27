@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, NgZone, ViewChild, computed, effect, inject, signal } from '@angular/core';
 import { PlnvCanvas2dDirective, PlnvCanvasWebglDirective } from '@plnv/canvas';
 import { Breath } from './breath';
 import { Glyph } from './icons';
@@ -129,7 +129,7 @@ export class AppComponent {
       document.documentElement.dataset['theme'] = night ? 'dark' : 'light';
       document.querySelector('meta[name="theme-color"]')?.setAttribute('content', night ? '#0b1a2e' : '#dae9f3');
     });
-    if (!document.hidden) void this.mic.start();
+    if (!document.hidden && !params.has('preview')) void this.mic.start();
     effect(() => {
       document.documentElement.lang = this.lang();
       document.title = this.text('Погода', 'Weather') + ' · @plnv/canvas';
@@ -206,6 +206,9 @@ export class AppComponent {
   }
   togglePause() {
     this.mic.stop();
+    this.clock.sailing.grip(0,0,false,false,this.clock.time,true,this.dragId !== undefined);
+    this.dragId = undefined;
+    this.view.nativeElement.classList.remove('carrying');
     this.paused.update((value) => !value);
   }
   toggleMic() {
@@ -224,25 +227,65 @@ export class AppComponent {
     this.mic.stop();
     this.focusMode.set(!this.focusMode());
   }
+  @ViewChild('view',{static:true}) private view!: ElementRef<HTMLElement>;
+  private readonly zone = inject(NgZone);
+  private readonly destroy = inject(DestroyRef);
+  private dragId?: number;
+
+  ngOnInit() {
+    // Movement only changes the canvas. Don't run Angular change detection
+    // for every camera frame and pointer sample.
+    const element = this.view.nativeElement;
+    const abort = new AbortController();
+    this.destroy.onDestroy(() => abort.abort());
+    this.zone.runOutsideAngular(() => {
+      element.addEventListener('lakepalm', e => this.palm(e), {signal: abort.signal});
+      for (const event of ['pointermove', 'pointerdown', 'pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+        element.addEventListener(event, e => this.point(e), {signal: abort.signal});
+      }
+    });
+  }
+
   palm(e: Event) {
     const detail = (e as CustomEvent).detail;
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const rect = this.view.nativeElement.getBoundingClientRect();
     if (!rect.height || !Number.isFinite(detail.x) || !Number.isFinite(detail.y)) return;
-    if (!this.clock.active && detail.closed) return;
+    if (this.dragId !== undefined || !this.clock.active) {
+      detail.state = 'inactive';
+      return;
+    }
     const ratio = rect.width / rect.height;
     detail.state = this.clock.sailing.grip(detail.x * ratio, detail.y, detail.closed, detail.start, this.clock.time, detail.cancelled);
-    if (!detail.closed) this.clock.point(detail.x * ratio, detail.y, ratio, false);
+    this.view.nativeElement.classList.toggle('carrying', detail.state === 'held');
+    if (!detail.cancelled && !detail.closed) this.clock.point(detail.x * ratio, detail.y, ratio, false);
   }
+
   point(e: PointerEvent) {
-    const { left, top, width, height } = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    if (height > 0) {
-      this.clock.point(
-        (e.clientX - left) / height,
-        (e.clientY - top) / height,
-        width / height,
-        e.type === 'pointerdown',
-      );
+    const view = this.view.nativeElement;
+    if (!e.isPrimary || (this.dragId !== undefined && e.pointerId !== this.dragId)) return;
+    const {left, top, width, height} = view.getBoundingClientRect();
+    if (!height) return;
+    const x = (e.clientX-left)/height, y = (e.clientY-top)/height;
+    const down = e.type === 'pointerdown' && e.button === 0;
+    const moving = e.type === 'pointermove';
+    if (!down && !moving) {
+      if (this.dragId === undefined) return;
+      this.clock.sailing.grip(x,y,false,false,this.clock.time,e.type !== 'pointerup',true);
+      this.dragId = undefined;
+      view.classList.remove('carrying');
+      view.style.cursor = '';
+      return;
     }
+    if (!this.clock.active) return;
+    const state = this.clock.sailing.grip(x,y,down || this.dragId !== undefined,down,this.clock.time,false,true);
+    view.style.cursor = state === 'held' ? 'grabbing' : state === 'near' ? 'grab' : '';
+    if (state === 'held') {
+      if (down) {
+        view.classList.add('carrying');
+        this.dragId = e.pointerId;
+        view.setPointerCapture(e.pointerId);
+      }
+    } else if (state !== 'inactive') this.clock.point(x,y,width/height,down);
   }
   async load() {
     this.controller?.abort();

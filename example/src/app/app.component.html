@@ -1,5 +1,5 @@
-<main [class.focus]="focusMode()" [class.day]="!scene().night">
-  <div class="view" aria-hidden="true" (lakepalm)="palm($event)" (pointermove)="point($event)" (pointerdown)="point($event)">
+<main [class.still]="paused()" [class.focus]="focusMode()" [class.day]="!scene().night">
+  <div #view class="view" aria-hidden="true">
     <div
       class="surface"
       [style.width.%]="pixelScale() * 100"
@@ -49,15 +49,6 @@
       >
         {{ text('EN', 'RU') }}
       </button>
-      <a
-        class="circle"
-        href="https://github.com/plnv/plnv-canvas/tree/main/example/src/app"
-        title="GitHub"
-        aria-label="GitHub"
-        target="_blank"
-        rel="noopener"
-        ><glyph name="github"
-      /></a>
       <button
         class="glass configure"
         (click)="settings.showModal()"
@@ -66,14 +57,27 @@
         <glyph name="layers" /><span>{{ text('Слои', 'Layers') }}</span>
       </button>
     </div>
+  <button
+    class="circle expand"
+    (click)="toggleView()"
+    [attr.aria-label]="
+      focusMode() ? text('Показать интерфейс', 'Show controls') : text('Скрыть интерфейс', 'Hide controls')
+    "
+    [title]="
+      focusMode() ? text('Показать интерфейс', 'Show controls') : text('Скрыть интерфейс', 'Hide controls')
+    "
+  >
+    <glyph [name]="focusMode() ? 'shrink' : 'expand'" />
+  </button>
   </header>
+  <div class="hand-cursor" aria-hidden="true" hidden></div>
 
   <section class="summary" [attr.aria-label]="text('Погода', 'Weather')" aria-live="polite">
     <button class="city" (click)="cities.showModal()" [title]="text('Выбрать город', 'Select city')">
       <span>{{ city()[lang()] }}</span
       ><glyph name="chevron" />
     </button>
-    <div class="date">{{ date() }} &nbsp;·&nbsp; {{ localTime(now()) }}</div>
+
     <div class="reading">
       @if (status() === 'loading' && !preview()) {
         <h1> …</h1>
@@ -108,20 +112,14 @@
     }
   </section>
 
-  <nav class="dock" [attr.aria-label]="text('Сценарии погоды', 'Weather scenarios')">
-    <div class="glass modes">
-      @for (item of modes; track item) {
-        <button (click)="choose(item)" [attr.aria-pressed]="selected(item)" [title]="label(item)">
-          @if (item === 'auto') {
-            <i [class.online]="status() === 'online'"></i>
-          } @else {
-            <glyph [name]="item === 'clear' && scene().night ? 'moon' : item" />
-          }
-          <span>{{ label(item) }}</span>
-        </button>
-      }
-    </div>
+  <nav class="dock" [attr.aria-label]="text('Управление', 'Controls')">
+    <output class="hand-note" aria-live="polite"></output>
     <div class="glass transport">
+      <button class="weather" (click)="presets.showModal()" aria-haspopup="dialog">
+        <glyph [name]="scene().weather === 'clear' && scene().night ? 'moon' : scene().weather"/>
+        {{ text('Погода', 'Weather') }} <glyph name="chevron"/>
+      </button>
+      <span class="divider"></span>
       <button
         class="mic"
         [attr.aria-pressed]="listening() && !mic.suspended()"
@@ -134,6 +132,10 @@
       >
         <glyph name="mic" />
       </button>
+      <button class="camera" #camera (click)="camera.getAttribute('aria-pressed') === 'false' ? paused.set(false) : null" aria-pressed="false" [attr.aria-label]="text('Камера', 'Camera')">
+        <glyph name="camera" />
+      </button>
+      <span class="divider"></span>
       <button
         (click)="shiftLight()"
         [title]="
@@ -168,21 +170,29 @@
         <span>{{ text('Обновление…', 'Updating…') }}</span>
       }
     </span>
-    <span class="renderer">{{ webgl() ? 'WebGL 2' : 'Canvas 2D' }} &nbsp; / &nbsp; Angular 21</span>
+    <a class="code" href="https://github.com/plnv/plnv-canvas/tree/main/example/src/app"
+       target="_blank" rel="noopener"><glyph name="github" /> GitHub ↗</a>
   </footer>
-  <button
-    class="circle expand"
-    (click)="toggleView()"
-    [attr.aria-label]="
-      focusMode() ? text('Показать интерфейс', 'Show controls') : text('Скрыть интерфейс', 'Hide controls')
-    "
-    [title]="
-      focusMode() ? text('Показать интерфейс', 'Show controls') : text('Скрыть интерфейс', 'Hide controls')
-    "
-  >
-    <glyph [name]="focusMode() ? 'shrink' : 'expand'" />
-  </button>
 </main>
+
+<dialog #presets class="presets" aria-labelledby="weatherTitle" (click)="closeOnBackdrop($event, presets)">
+  <article>
+    <div class="head">
+      <h2 id="weatherTitle">{{text('Погода','Weather')}}</h2>
+      <button (click)="presets.close()" [attr.aria-label]="text('Закрыть','Close')"><glyph name="close"/></button>
+    </div>
+    <p>{{city()[lang()]}} · {{date()}} · {{localTime(now())}}</p>
+    <div class="modes">
+      @for (item of modes; track item) {
+        <button (click)="choose(item);presets.close()" [attr.aria-pressed]="selected(item)">
+          <glyph [name]="item === 'auto' ? 'live' : item === 'clear' && scene().night ? 'moon' : item"/>
+          {{label(item)}}
+        </button>
+      }
+    </div>
+    <p>{{text('«Сейчас» вернёт погоду выбранного города.', 'Choose Live to see the weather in this city.')}}</p>
+  </article>
+</dialog>
 
 <dialog
   #cities
@@ -274,8 +284,13 @@
     <button class="location" (click)="mountain.set(true); seed.set(seed() + 1); settings.close()">
       <glyph name="dice" />{{ text('Новый рельеф', 'New terrain') }}
     </button>
-    <p>{{ text('Чем сильнее дуете, тем дальше парусник уходит к горизонту. Когда ветер стихает, он возвращается. Звук остаётся на устройстве.',
-        'Blow harder to send the boat farther toward the horizon. It returns when the wind drops. Audio stays on your device.') }}</p>
+    <h3>{{text('Как управлять парусником','Sailing the boat')}}</h3>
+    <p>{{text('Потяни за парус мышью или пальцем. Для броска отпусти на ходу.',
+      'Drag the sail with your mouse or finger. Release while moving to throw.')}}</p>
+    <p>{{text('С камерой наведи кольцо на парус и сведи большой и указательный пальцы. Разожми, чтобы отпустить.',
+      'With the camera on, aim at the sail and pinch your thumb and index finger. Open to release.')}}</p>
+    <p>{{text('Выдох в микрофон отправит лодку к горизонту. Звук и видео остаются на устройстве.',
+      'Blow into the microphone to sail away. Audio and video stay on your device.')}}</p>
     <a class="option" href="https://plnv.github.io/product-builder/" target="_blank" rel="noopener"
       >{{ text('Евгений Пальянов', 'Evgeny Palyanov') }} ↗</a
     >

@@ -82,7 +82,8 @@
                 "base": "../docs",
                 "browser": "."
               },
-              "baseHref": "/plnv-canvas/"
+              "baseHref": "/plnv-canvas/",
+              "outputHashing": "bundles"
             }
           },
           "defaultConfiguration": "production"

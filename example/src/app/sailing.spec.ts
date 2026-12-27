@@ -92,3 +92,28 @@ describe('Crosswind', () => {
     });
   }
 });
+
+describe('Sail hit testing', () => {
+  it('accepts a pinch arriving one frame early but rejects an old closed hand', () => {
+    const ship = new Sailing();
+    const b = ship.frame(0, 1.6, 0);
+    expect(ship.grip(.1,.2,true,true,0)).toBe('free');
+    expect(ship.grip(b.x,b.y,true,false,.16)).toBe('near');
+    ship.grip(.1,.2,false,false,.2);
+    ship.grip(.1,.2,true,true,.23);
+    expect(ship.grip(b.x,b.y,true,false,.27)).toBe('held');
+  });
+  it('does not drop a stationary pointer or let the camera steal it', () => {
+    const ship = new Sailing();
+    const boat = ship.frame(0, .48, 0);
+    expect(boat.sail).toBeCloseTo(.132,3);
+    expect(ship.grip(boat.x,boat.y-.06,true,true,0,false,true)).toBe('held');
+    ship.grip(.21,.32,true,false,.04,false,true);
+    ship.frame(.48,.48,0);
+    expect(ship.grip(.1,.2,false,false,.5,true)).toBe('inactive');
+    expect(ship.frame(.58,.48,0).lift).toBeGreaterThan(.28);
+    ship.grip(.21,.32,false,false,.59,false,true);
+    for(let i=60;i<200;i++)ship.frame(i/100,.48,0);
+    expect(ship.frame(2,.48,0).lift).toBe(0);
+  });
+});
