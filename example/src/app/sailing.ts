@@ -23,7 +23,7 @@ export class Sailing {
   private velocity = 0;
   private aspect = 0;
   private impulse = 0;
-  monoSign = 1;
+  private distance = 0;
   private grabbed = false;
   private grabTime = -1;
   private dx = 0;
@@ -54,8 +54,7 @@ export class Sailing {
 
   touch(x: number, y: number, ratio: number, t: number, tap: boolean) {
     if (tap && y > shore) {
-      this.monoSign = x < ratio / 2 ? -1 : 1;
-      this.impulse = this.monoSign * 0.95;
+      this.impulse = x < ratio / 2 ? -.95 : .95;
 
     }
     if (y <= shore || y > 1) return;
@@ -74,7 +73,16 @@ export class Sailing {
     // A damped mooring line. Substeps keep the response stable on slower GPUs.
     let remaining = Math.min(0.5, time - this.previous);
     this.previous = time;
-    const waterline = aspect < 0.8 ? 0.724 : 0.752;
+    const home = aspect < 0.8 ? 0.724 : 0.752;
+    const homeZ = focal / (home - horizon);
+    const farZ = focal / (shore + .012 - horizon);
+    const target = Math.min(1, Math.max(0, gust)) * (farZ - homeZ);
+    if (!this.grabbed && !this.height && remaining > 0) {
+      const rate = target > this.distance ? 1.85 : .69;
+      this.distance += (target - this.distance) * (1 - Math.exp(-rate * remaining));
+    }
+    const scale = homeZ / (homeZ + this.distance);
+    const waterline = horizon + (home - horizon) * scale;
     if (time - this.grabTime > .32) this.grabbed = false;
     while (remaining > 0) {
       const dt = Math.min(remaining, 1 / 90);
@@ -96,17 +104,17 @@ export class Sailing {
         remaining -= dt;
         continue;
       }
-      const pressure = Math.max(-1, Math.min(1, gust + this.impulse));
+      const pressure = this.impulse;
       this.velocity += (10 * (pressure - this.drift) - 4.1 * this.velocity) * dt;
       this.drift += this.velocity * dt;
       this.impulse *= Math.exp(-2.2 * dt);
       remaining -= dt;
     }
-    const sail = Math.min(0.117, aspect * 0.185);
+    const sail = Math.min(0.117, aspect * 0.185) * scale;
     const bob = Math.sin(time * 1.83) + 0.4 * Math.sin(time * 3.17);
     const x = aspect * (0.49 + this.drift * 0.31) + sail * Math.sin(time * 0.78) * 0.057;
     const y = waterline - this.height + sail * (bob * 0.014 - 0.09 * Math.abs(this.drift));
-    const heel = 0.028 * Math.cos(time * 1.83) + 0.074 * gust + 0.032 * this.velocity;
+    const heel = 0.028 * Math.cos(time * 1.83) + 0.018 * gust + 0.032 * this.velocity;
     this.pose = { x, y, sail };
     return { x, y, sail, heel, lift: this.height, wake: Math.min(1, Math.abs(this.velocity) + Math.abs(gust) * 0.5) };
   }

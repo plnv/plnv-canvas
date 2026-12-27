@@ -22,3 +22,23 @@ describe('Picking up the sailboat', () => {
     });
   }
 });
+
+describe('Wind and perspective', () => {
+  for (const aspect of [.52, 1.78]) {
+    it('sails away and returns without changing sides at aspect ' + aspect, () => {
+      const ship = new Sailing();
+      const home = ship.frame(0, aspect, 0);
+      let b = home;
+      for (let i=1;i<=120;i++) b=ship.frame(i/60,aspect,.35);
+      const middle=b;
+      for (let i=121;i<=240;i++) b=ship.frame(i/60,aspect,1);
+      expect(b.y).toBeLessThan(middle.y);
+      expect(b.sail).toBeLessThan(middle.sail);
+      expect(b.y).toBeGreaterThan(.656);
+      expect(Math.abs(b.x-home.x)).toBeLessThan(.01);
+      for (let i=241;i<=720;i++) b=ship.frame(i/60,aspect,0);
+      expect(Math.abs(b.y-home.y)).toBeLessThan(.004);
+      expect(Math.abs(b.sail-home.sail)).toBeLessThan(.001);
+    });
+  }
+});

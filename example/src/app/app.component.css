@@ -785,7 +785,3 @@ input[type='checkbox']:checked::before {
 .day ~ dialog .search input, .day ~ dialog .search input::placeholder { color: #233e51; }
 .day ~ dialog input:checked::before { background: white; }
 .day ~ dialog input[type=checkbox]:not(:checked) { background: #8695a3; }
-.mic .meterL,.mic .meterR {position:absolute;bottom:29%;width:3px;background:var(--ring);border-radius:4px;min-height:2px;transition:height 60ms linear}
-.meterL {left:16%}
-.meterR {right:16%}
-.monoBadge {position:absolute;bottom:2px;right:-2px;font:bold 9px/12px system-ui;border-radius:6px;padding:0 3px;color:#fff;background:#1a435c}

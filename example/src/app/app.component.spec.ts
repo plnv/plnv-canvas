@@ -2,7 +2,7 @@ import { Directive, input } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { PlnvCanvasWebglDirective } from '@plnv/canvas';
 import { AirLayer, LakeLayer } from './layers';
-import { Breath, steering } from './breath';
+import { Breath } from './breath';
 import { AppComponent } from './app.component';
 
 @Directive({ selector: '[airLayer],[lakeLayer]' })
@@ -63,12 +63,5 @@ describe('Weather scene controls', () => {
     expect(app.scene().droplets).toBeFalse();
     expect(panel.querySelector('.preview-rain')).toBeNull();
     expect(panel.open).toBeTrue();
-  });
-
-  it('uses the louder channel and keeps a mono fallback', () => {
-    expect(steering(1, 0.1, true)).toBeLessThan(0);
-    expect(steering(0.1, 1, true)).toBeGreaterThan(0);
-    expect(steering(1, 1, true)).toBe(0);
-    expect(steering(1, 1, false)).toBe(1);
   });
 });

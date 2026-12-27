@@ -58,8 +58,7 @@ export class AppComponent {
     if (this.mic.suspended()) return this.text('Включить микрофон', 'Enable microphone');
     if (this.mic.state() === 'unavailable') return this.text('Микрофон недоступен. Повторить', 'Microphone unavailable. Retry');
     if (!this.listening()) return this.text('Включить микрофон', 'Enable microphone');
-    const mode = this.mic.stereo() ? this.text('стерео', 'stereo') : this.text('моно', 'mono');
-    return this.text('Выключить микрофон', 'Mute microphone') + ' · ' + mode;
+    return this.text('Выключить микрофон', 'Mute microphone');
   });
   readonly listening = computed(() => ['on', 'quiet', 'asking'].includes(this.mic.state()));
   readonly city = signal<City>(places[0]);
