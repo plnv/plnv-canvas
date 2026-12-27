@@ -30,7 +30,7 @@ export const lake =
 in vec2 uv;
 uniform sampler2D painting, sloop;
 uniform vec4 boat, waves[${waveCount}];
-uniform float wake;
+uniform float wake, lift;
 const float horizon=${horizon}, focal=${focal};
 vec2 lakePoint(vec2 p){
   return vec2(p.x-.5*ratio,focal)/(p.y-horizon);
@@ -112,9 +112,9 @@ void main() {
       ripple+=source.w*packet*cos(phase)*smoothstep(0.,.049,dist)*exp(-1.45*age);
     }
     ripple*=water*visibility*smoothstep(0.,.012,d);
-    vec2 hull=world-lakePoint(boat.xy);
+    vec2 hull=world-lakePoint(boat.xy+vec2(0.,lift));
     float trail=length(hull*vec2(.6,1.));
-    float foam=sin(trail*58.-time*4.)*exp(-trail*3.1)*(.13+.44*wake)*water;
+    float foam=sin(trail*58.-time*4.)*exp(-trail*3.1)*(.13+.44*wake)*water*exp(-lift*90.);
     r+=.38*ripple+foam;
     float distortion=(.006+z*.156)*r;
     vec2 u=vec2(q.x+distortion*.44/ratio,shore-abs(d*1.24+distortion)-.0018);
@@ -132,6 +132,7 @@ void main() {
       shade+=.09*visibility*(1.-smoothstep(.005,.063,abs(l-age*.47)))*(1.-age);
     }
     // Mirror about the waterline. The reflected sail breaks up with the lake normals.
+    vec3 surface=shade;
     float depth=max(0.,local.y);
     vec2 reflected=vec2(local.x+r*(.08+.39*depth),-depth*1.13+r*.105);
     vec4 mirror=sailAt(reflected);
@@ -139,6 +140,7 @@ void main() {
       mirror.a*step(0.,local.y)*.64*exp(-depth*1.8));
     shade*=1.-.56*exp(-sq(local.x*2.7)-sq(local.y*23.));
     shade+=vec3(.77,.85,.92)*(.16+.48*wake)*exp(-sq((local.y+.008-r*.04)*87.)-sq(local.x*2.1));
+    shade=mix(surface,shade,exp(-lift*120.));
   } else shade=texture(painting,q).rgb;
 
   vec4 sail=sailAt(local);

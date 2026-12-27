@@ -1,0 +1,24 @@
+import { Sailing } from './sailing';
+
+describe('Picking up the sailboat', () => {
+  for (const lost of [false, true]) {
+    it('lands and returns after ' + (lost ? 'tracking loss' : 'release'), () => {
+      const ship = new Sailing();
+      let b = ship.frame(0, 1.6, 0);
+      expect(ship.grip(.1, .1, true, true, 0)).toBe('free');
+      expect(ship.grip(b.x, b.y-.05, false, false, 0)).toBe('near');
+      expect(ship.grip(b.x, b.y-.05, true, true, 0)).toBe('held');
+      for (let i=1; i<=60; i++) {
+        ship.grip(.4, .26, true, false, i/60);
+        b = ship.frame(i/60, 1.6, .9);
+      }
+      expect(b.lift).toBeGreaterThan(.38);
+      expect(b.x).toBeLessThan(.45);
+      if (!lost) ship.grip(b.x, .26, false, false, 1);
+      for (let i=61; i<=360; i++) b = ship.frame(i/60, 1.6, 0);
+      expect(b.lift).toBe(0);
+      expect(Math.abs(b.x-.8)).toBeLessThan(.04);
+      expect(ship.waves[3]).toBeGreaterThan(0);
+    });
+  }
+});

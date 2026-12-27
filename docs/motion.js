@@ -8,15 +8,24 @@ function mount(){
  note.style.cssText='position:fixed;top:32%;left:50%;transform:translateX(-50%);width:max-content;max-width:85vw;text-align:center;padding:10px 16px;border-radius:20px;background:#102338e8;color:white;font:14px/1.4 system-ui;pointer-events:none;z-index:10'
  note.hidden=true
  mic.after(b);document.body.append(note)
+ const cursor=document.createElement('div')
+ cursor.style.cssText='position:fixed;pointer-events:none;z-index:5;width:25px;height:25px;transform:translate(-50%,-50%);border:2px solid currentColor;border-radius:50%;box-shadow:0 1px 5px #12283a80;transition:width .12s,height .12s,color .12s'
+ cursor.hidden=true
+ document.body.append(cursor)
+ function release(){
+   cursor.hidden=true
+   b.style.boxShadow=''
+   view.dispatchEvent(new CustomEvent('lakepalm',{detail:{x:0,y:0,closed:false}}))
+ }
  let generation=0,timer,hint,video,model
  function say(msg){note.textContent=msg;note.hidden=false;clearTimeout(hint);hint=setTimeout(()=>note.hidden=true,3700)}
  function label(){
- b.title=video?t('Выключить камеру','Stop camera'):t('Камера · ведите парусник открытой ладонью. Видео остаётся на устройстве','Camera · steer with an open palm. Video stays on device')
+ b.title=video?t('Выключить камеру','Stop camera'):t('Камера · подхватите парусник щипком. Видео остаётся на устройстве','Camera · pinch to pick up the boat. Video stays on device')
  b.setAttribute('aria-label',b.title);b.setAttribute('aria-pressed',String(!!video))
  b.style.background=video?'#127567':'';b.style.color=video?'white':'inherit'
  }
  function stop(){
- generation++;clearInterval(timer);model?.close();model=null;b.style.boxShadow="";note.hidden=true
+ release();generation++;clearInterval(timer);model?.close();model=null;b.style.boxShadow="";note.hidden=true
  video?.srcObject?.getTracks().forEach(track=>track.stop())
  if(video)video.srcObject=null
  video=null;label()
@@ -45,23 +54,34 @@ function mount(){
  })
  if(id!==generation){detector.close();return}
  model=detector
- say(t('Покажите раскрытую ладонь и ведите её влево или вправо','Show an open palm and move left or right'))
- let hits=0,x=.5,y=.5,last=-1
+ say(t('Наведите кольцо на парус. Сведите большой и указательный пальцы, перенесите и отпустите.','Aim at the sail. Pinch to lift, move and release.'))
+ let hits=0,x=.5,y=.5,last=-1,closed=false,seen=0
  timer=setInterval(()=>{
+   if(performance.now()-seen>250&&hits){hits=0;closed=false;release()}
    if(v.readyState<2||v.currentTime===last)return
    last=v.currentTime
    let hand
    try{hand=detector.detectForVideo(v,performance.now()).landmarks[0]}
    catch{stop();say(t('Ошибка распознавания','Tracking error'));return}
-   const palm=openPalm(hand)
-   if(!palm){hits=0;b.style.boxShadow='';return}
-   if(++hits<3)return
-   b.style.boxShadow='0 0 0 3px #79efd5'
-   if(hits===3){x=palm.x;y=palm.y;note.hidden=true}
-   if(Math.abs(x-palm.x)>.012)x+=(palm.x-x)*.42
-   if(Math.abs(y-palm.y)>.018)y+=(palm.y-y)*.42
-   view.dispatchEvent(new CustomEvent('lakepalm',{detail:{x,y:.68+.22*y}}))
- },65)
+   const pinch=measure(hand,v.videoWidth/v.videoHeight)
+   if(!pinch)return
+   seen=performance.now()
+   if(++hits===1){x=pinch.x;y=pinch.y;return}
+   x+=(pinch.x-x)*.65
+   y+=(pinch.y-y)*.65
+   const start=!closed&&pinch.gap<.36
+   closed=start||(closed&&pinch.gap<.62)
+   const detail={x,y,closed,start,state:'free'}
+   view.dispatchEvent(new CustomEvent('lakepalm',{detail}))
+   cursor.hidden=false
+   const r=view.getBoundingClientRect()
+   const color=detail.state==='held'?'#ffcb71':detail.state==='near'?'#68ffde':'#fff'
+   const size=closed?13:detail.state==='near'?36:24
+   Object.assign(cursor.style,{color,left:r.left+x*r.width+'px',top:r.top+y*r.height+'px',
+     width:size+'px',height:size+'px',background:closed?color:'transparent'})
+   b.style.boxShadow='0 0 0 2px '+color
+   if(detail.state==='held')note.hidden=true
+ },50)
  }catch{
    if(id!==generation)return
    const failed=!!v.srcObject
@@ -70,13 +90,15 @@ function mount(){
  }
  }
 }
-function openPalm(points){
+function measure(points,aspect){
  if(points?.length!==21)return null
- const distance=(i,j)=>Math.hypot(points[i].x-points[j].x,points[i].y-points[j].y)
- if(distance(5,17)<.055)return null
- const extended=[8,12,16,20].filter(i=>distance(i,0)>1.15*distance(i-2,0)&&distance(i,i-3)>.86*(distance(i,i-1)+distance(i-1,i-2)+distance(i-2,i-3)))
- if(extended.length<3)return null
- const center=k=>[0,5,9,13,17].reduce((n,i)=>n+points[i][k],0)/5
- return {x:Math.min(1,Math.max(0,1-center('x'))),y:Math.min(1,Math.max(0,center('y')))}
+ const distance=(i,j)=>Math.hypot((points[i].x-points[j].x)*aspect,points[i].y-points[j].y)
+ const span=Math.max(distance(5,17),distance(0,9))
+ if(span<.06)return null
+ const gap=distance(4,8)/span
+ const third=distance(4,12)/span<.47
+ const center=k=>third?(points[4][k]+points[8][k]+points[12][k])/3:(points[4][k]+points[8][k])/2
+ const map=n=>Math.min(1,Math.max(0,(n-.5)*1.32+.5))
+ return {x:map(1-center('x')),y:map(center('y')),gap}
 }
 mount()

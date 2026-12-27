@@ -226,12 +226,13 @@ export class AppComponent {
     this.focusMode.set(!this.focusMode());
   }
   palm(e: Event) {
-    const {x, y} = (e as CustomEvent).detail;
-    if (!this.clock.active || !Number.isFinite(x) || !Number.isFinite(y)) return;
-    this.clock.sailing.palm(x, this.clock.time);
+    const detail = (e as CustomEvent).detail;
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    if (!rect.height || !Number.isFinite(detail.x) || !Number.isFinite(detail.y)) return;
+    if (!this.clock.active && detail.closed) return;
     const ratio = rect.width / rect.height;
-    this.clock.point(x * ratio, y, ratio, false);
+    detail.state = this.clock.sailing.grip(detail.x * ratio, detail.y, detail.closed, detail.start, this.clock.time);
+    if (!detail.closed) this.clock.point(detail.x * ratio, detail.y, ratio, false);
   }
   point(e: PointerEvent) {
     const { left, top, width, height } = (e.currentTarget as HTMLElement).getBoundingClientRect();

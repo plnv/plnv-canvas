@@ -30,6 +30,8 @@ export function steering(left: number, right: number, stereo: boolean, monoSign 
 
 export class Breath {
   readonly state = signal<'off' | 'asking' | 'quiet' | 'on' | 'unavailable'>('off');
+  readonly left = signal(0);
+  readonly right = signal(0);
   readonly percent = signal(0);
   readonly stereo = signal(false);
   readonly suspended = signal(false);
@@ -51,6 +53,7 @@ export class Breath {
     this.stream = undefined;
     this.suspended.set(false);
     this.stereo.set(false);
+    this.left.set(0); this.right.set(0);
     this.ctx?.close().catch(() => {});
     this.ctx = undefined;
     this.clock.gust = 0;
@@ -81,8 +84,13 @@ export class Breath {
         if (id === this.session) this.stop(true);
       });
       const track = stream.getAudioTracks()[0];
+      if (track.getSettings().channelCount !== 2 && (track.getCapabilities?.().channelCount?.max ?? 1) >= 2) {
+        try { await track.applyConstraints({channelCount:{exact:2},echoCancellation:false,autoGainControl:false,noiseSuppression:false}); } catch {}
+        if (id !== this.session) return;
+      }
       const stereo = (track.getSettings().channelCount ?? 1) >= 2;
-      this.stereo.set(stereo);
+      let blowing = false, silence = 0, distinct = false;
+      this.stereo.set(false);
       const source = ctx.createMediaStreamSource(stream);
       const split = ctx.createChannelSplitter(2);
       if (stereo) source.connect(split);
@@ -139,11 +147,25 @@ export class Breath {
           const target = Math.min(1, Math.sqrt(Math.max(l, r) / (0.084 + leftFloor + rightFloor)));
           const k = 1 - Math.exp(-dt / (target > level ? 0.075 : 0.42));
           level += (target - level) * k;
-          const direction = steering(l, r, stereo, this.clock.sailing.monoSign);
+          if (stereo && !distinct && Math.min(left,right)>1e-6 && Math.abs(left-right) > Math.max(left,right)*.015) {
+            distinct = true;
+            this.stereo.set(true);
+          }
+          if (!distinct) {
+            if (target > .23) blowing = true;
+            silence = target < .1 ? silence + dt : 0;
+            if (blowing && silence > .35) {
+              this.clock.sailing.monoSign *= -1;
+              blowing = false;
+            }
+          }
+          const direction = steering(l, r, distinct, this.clock.sailing.monoSign);
           this.clock.gust += (target * direction - this.clock.gust) * (1 - Math.exp(-dt / (target ? 0.11 : 0.5)));
           this.clock.travel += this.clock.gust * dt;
           if (now - meter > 60) {
             meter = now;
+            this.left.set(Math.min(100, Math.round(350 * Math.sqrt(l))));
+            this.right.set(Math.min(100, Math.round(350 * Math.sqrt(r))));
             this.percent.set(Math.round(level * 100));
           }
         }

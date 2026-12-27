@@ -133,6 +133,14 @@
         [attr.aria-label]="micLabel()"
       >
         <glyph name="mic" />
+        @if (listening() && !mic.suspended()) {
+          @if (mic.stereo()) {
+            <span class="meterL" [style.height.%]="mic.left() * .42"></span>
+            <span class="meterR" [style.height.%]="mic.right() * .42"></span>
+          } @else if (mic.state() === 'on') {
+            <span class="monoBadge">1ch</span>
+          }
+        }
       </button>
       <button
         (click)="shiftLight()"
@@ -274,8 +282,8 @@
     <button class="location" (click)="mountain.set(true); seed.set(seed() + 1); settings.close()">
       <glyph name="dice" />{{ text('Новый рельеф', 'New terrain') }}
     </button>
-    <p>{{ text('Стереомикрофон двигает лодку в сторону более громкого канала. В моно коснитесь воды слева или справа, чтобы выбрать направление. Звук остаётся на устройстве.',
-        'The boat follows the louder channel in stereo. In mono, tap the left or right side of the lake to choose direction. Audio stays on your device.') }}</p>
+    <p>{{ text('Стереомикрофон двигает лодку в сторону более громкого канала. В моно (1ch) порывы по очереди дуют вправо и влево. Для выбора стороны коснитесь воды. Звук остаётся на устройстве.',
+        'The boat follows the louder channel in stereo. Mono (1ch) alternates direction between gusts. Tap the lake to choose a side. Audio stays on your device.') }}</p>
     <a class="option" href="https://plnv.github.io/product-builder/" target="_blank" rel="noopener"
       >{{ text('Евгений Пальянов', 'Evgeny Palyanov') }} ↗</a
     >

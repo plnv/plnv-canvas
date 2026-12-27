@@ -150,6 +150,7 @@ export class LakeLayer extends GpuLayer {
     const boat = sailing.frame(this.clock.time, this.width / this.height, this.clock.gust);
     gl.uniform1i(this.location('sloop'), 1);
     gl.uniform4f(this.location('boat'), boat.x, boat.y, boat.sail, boat.heel);
+    gl.uniform1f(this.location('lift'), boat.lift);
     gl.uniform1f(this.location('wake'), boat.wake);
     gl.uniform4fv(this.location('waves[0]'), sailing.waves);
     gl.uniform1f(this.location('shore'), shore);

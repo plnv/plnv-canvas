@@ -23,20 +23,40 @@ export class Sailing {
   private velocity = 0;
   private aspect = 0;
   private impulse = 0;
-  private helm = 0;
-  private helmUntil = -1;
   monoSign = 1;
+  private grabbed = false;
+  private grabTime = -1;
+  private dx = 0;
+  private dy = 0;
+  private targetX = 0;
+  private targetY = 0;
+  private height = 0;
+  private fall = 0;
+  private pose = { x: 0, y: 0, sail: 0 };
 
-  palm(x: number, time: number) {
-    this.helm = Math.max(-1, Math.min(1, (x - 0.5) * 2.8));
-    this.helmUntil = time + 0.28;
+  grip(x: number, y: number, closed: boolean, start: boolean, time: number) {
+    const boat = this.pose;
+    const near = boat.sail > 0 && Math.hypot((x - boat.x) / 1.15, y - boat.y + boat.sail * .48) < boat.sail * .94;
+    if (!closed) this.grabbed = false;
+    else if (start && near) {
+      this.grabbed = true;
+      this.dx = boat.x - x;
+      this.dy = boat.y - y;
+      this.velocity = this.fall = this.impulse = 0;
+    }
+    if (this.grabbed) {
+      this.grabTime = time;
+      this.targetX = Math.max(boat.sail * .6, Math.min(this.aspect - boat.sail * .6, x + this.dx));
+      this.targetY = Math.max(boat.sail * 1.2, y + this.dy);
+    }
+    return this.grabbed ? 'held' : near ? 'near' : 'free';
   }
 
   touch(x: number, y: number, ratio: number, t: number, tap: boolean) {
     if (tap && y > shore) {
       this.monoSign = x < ratio / 2 ? -1 : 1;
       this.impulse = this.monoSign * 0.95;
-      this.helmUntil = -1;
+
     }
     if (y <= shore || y > 1) return;
     if (!tap && (t - this.last < 0.09 || Math.hypot(x - this.prevX, y - this.prevY) < 0.009)) return;
@@ -54,9 +74,29 @@ export class Sailing {
     // A damped mooring line. Substeps keep the response stable on slower GPUs.
     let remaining = Math.min(0.5, time - this.previous);
     this.previous = time;
+    const waterline = aspect < 0.8 ? 0.724 : 0.752;
+    if (time - this.grabTime > .32) this.grabbed = false;
     while (remaining > 0) {
       const dt = Math.min(remaining, 1 / 90);
-      const pressure = time < this.helmUntil ? this.helm : Math.max(-1, Math.min(1, gust + this.impulse));
+      if (this.grabbed) {
+        const k = 1 - Math.exp(-34 * dt);
+        this.drift += ((this.targetX / aspect - .49) / .31 - this.drift) * k;
+        this.height += (Math.max(0, waterline - this.targetY) - this.height) * k;
+        remaining -= dt;
+        continue;
+      }
+      if (this.height > 0) {
+        this.fall += dt * 2.8;
+        this.height = Math.max(0, this.height - this.fall * dt);
+        if (!this.height) {
+          this.last = -10;
+          this.touch(aspect * (.49 + this.drift * .31), waterline, aspect, time, false);
+          this.fall = 0;
+        }
+        remaining -= dt;
+        continue;
+      }
+      const pressure = Math.max(-1, Math.min(1, gust + this.impulse));
       this.velocity += (10 * (pressure - this.drift) - 4.1 * this.velocity) * dt;
       this.drift += this.velocity * dt;
       this.impulse *= Math.exp(-2.2 * dt);
@@ -65,9 +105,10 @@ export class Sailing {
     const sail = Math.min(0.117, aspect * 0.185);
     const bob = Math.sin(time * 1.83) + 0.4 * Math.sin(time * 3.17);
     const x = aspect * (0.49 + this.drift * 0.31) + sail * Math.sin(time * 0.78) * 0.057;
-    const y = (aspect < 0.8 ? 0.724 : 0.752) + sail * (bob * 0.014 - 0.09 * Math.abs(this.drift));
+    const y = waterline - this.height + sail * (bob * 0.014 - 0.09 * Math.abs(this.drift));
     const heel = 0.028 * Math.cos(time * 1.83) + 0.074 * gust + 0.032 * this.velocity;
-    return { x, y, sail, heel, wake: Math.min(1, Math.abs(this.velocity) + Math.abs(gust) * 0.5) };
+    this.pose = { x, y, sail };
+    return { x, y, sail, heel, lift: this.height, wake: Math.min(1, Math.abs(this.velocity) + Math.abs(gust) * 0.5) };
   }
 }
 
@@ -147,7 +188,9 @@ export function paintSurface(
   }
   c.restore();
   c.save();
-  c.translate(boat.x * h, boat.y * h);
+  c.translate(boat.x * h, (boat.y + boat.lift) * h);
+  c.save();
+  c.globalAlpha = Math.exp(-boat.lift * 9);
   const k = boat.sail * h / 256;
   c.scale(k, k);
   c.fillStyle = '#06172780';
@@ -158,11 +201,13 @@ export function paintSurface(
   c.scale(1, -0.8);
   c.rotate(boat.heel);
   for (let i = 0; i < 288; i += 5) {
-    c.globalAlpha = 0.42 * Math.pow(i / 288, 1.6);
+    c.globalAlpha = Math.exp(-boat.lift * 14) * 0.42 * Math.pow(i / 288, 1.6);
     const dx = water ? Math.sin(i * 42 + t * 3) * (8 + (288 - i) * 0.12) : 0;
     c.drawImage(art, 0, i, 256, 5, -128 + dx, -288 + i, 256, 5);
   }
   c.restore();
+  c.restore();
+  c.translate(0, -boat.lift * h);
   c.rotate(boat.heel);
   c.drawImage(art, -128, -288);
   c.restore();
