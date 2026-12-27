@@ -15,7 +15,7 @@ function mount(){
  function release(){
    cursor.hidden=true
    b.style.boxShadow=''
-   view.dispatchEvent(new CustomEvent('lakepalm',{detail:{x:0,y:0,closed:false}}))
+   view.dispatchEvent(new CustomEvent('lakepalm',{detail:{x:0,y:0,closed:false,cancelled:true}}))
  }
  let generation=0,timer,hint,video,model
  function say(msg){note.textContent=msg;note.hidden=false;clearTimeout(hint);hint=setTimeout(()=>note.hidden=true,3700)}
@@ -54,7 +54,7 @@ function mount(){
  })
  if(id!==generation){detector.close();return}
  model=detector
- say(t('Наведите кольцо на парус. Сведите большой и указательный пальцы, перенесите и отпустите.','Aim at the sail. Pinch to lift, move and release.'))
+ say(t('Наведите кольцо на парус. Сведите большой и указательный пальцы, взмахните рукой и отпустите.','Aim at the sail. Pinch to lift, flick and release.'))
  let hits=0,x=.5,y=.5,last=-1,closed=false,seen=0
  timer=setInterval(()=>{
    if(performance.now()-seen>250&&hits){hits=0;closed=false;release()}

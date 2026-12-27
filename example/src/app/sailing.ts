@@ -24,6 +24,10 @@ export class Sailing {
   private aspect = 0;
   private impulse = 0;
   private distance = 0;
+  private crosswind = 0;
+  private turningAt = 0;
+  private calm = 0;
+  constructor(private random: () => number = Math.random) {}
   private grabbed = false;
   private grabTime = -1;
   private dx = 0;
@@ -32,20 +36,46 @@ export class Sailing {
   private targetY = 0;
   private height = 0;
   private fall = 0;
+  private trail: { x: number; y: number; t: number }[] = [];
+  private impact = 0;
+  private impactAge = 0;
   private pose = { x: 0, y: 0, sail: 0 };
 
-  grip(x: number, y: number, closed: boolean, start: boolean, time: number) {
+  // Sample only closed fingers. Separating the fingertips shifts their midpoint.
+  private release(time: number) {
+    this.grabbed = false;
+    const first = this.trail[0], last = this.trail[this.trail.length - 1];
+    this.trail.length = 0;
+    if (!first || time - last.t > .15 || last.t - first.t < .035) return;
+    const dt = last.t - first.t;
+    const vx = (last.x - first.x) / dt;
+    const vy = (last.y - first.y) / dt;
+    const speed = Math.hypot(vx, vy);
+    if (speed < .14) return;
+    const gain = Math.min(1.65, (speed - .14) * .92) / speed;
+    this.velocity = vx * gain / (this.aspect * .31);
+    this.fall = vy * gain;
+  }
+
+  grip(x: number, y: number, closed: boolean, start: boolean, time: number, cancelled = false) {
     const boat = this.pose;
     const near = boat.sail > 0 && Math.hypot((x - boat.x) / 1.15, y - boat.y + boat.sail * .48) < boat.sail * .94;
-    if (!closed) this.grabbed = false;
+    if (!closed) {
+      if (this.grabbed) this.release(cancelled ? Infinity : time);
+    }
     else if (start && near) {
       this.grabbed = true;
+      this.impact = 0;
+      this.trail.length = 0;
       this.dx = boat.x - x;
       this.dy = boat.y - y;
       this.velocity = this.fall = this.impulse = 0;
     }
     if (this.grabbed) {
+      if (time - this.grabTime > .15) this.trail.length = 0;
       this.grabTime = time;
+      this.trail.push({x,y,t:time});
+      while (this.trail.length > 2 && time - this.trail[0].t > .13) this.trail.shift();
       this.targetX = Math.max(boat.sail * .6, Math.min(this.aspect - boat.sail * .6, x + this.dx));
       this.targetY = Math.max(boat.sail * 1.2, y + this.dy);
     }
@@ -76,14 +106,28 @@ export class Sailing {
     const home = aspect < 0.8 ? 0.724 : 0.752;
     const homeZ = focal / (home - horizon);
     const farZ = focal / (shore + .012 - horizon);
-    const target = Math.min(1, Math.max(0, gust)) * (farZ - homeZ);
+    const strength = Math.min(1, Math.max(0, gust));
+    const target = strength * (farZ - homeZ);
+    if (strength < .14) {
+      this.calm += Math.max(0, remaining);
+      if (this.calm > .15) this.crosswind = 0;
+    } else if (strength > .2) {
+      this.calm = 0;
+      if (!this.crosswind || time >= this.turningAt) {
+        const side = this.crosswind ? -Math.sign(this.crosswind) : this.random() < .5 ? -1 : 1;
+        this.crosswind = side * (.24 + .38 * this.random());
+        this.turningAt = time + 1.65 + this.random() * 1.55;
+      }
+    }
     if (!this.grabbed && !this.height && remaining > 0) {
       const rate = target > this.distance ? 1.85 : .69;
       this.distance += (target - this.distance) * (1 - Math.exp(-rate * remaining));
     }
     const scale = homeZ / (homeZ + this.distance);
     const waterline = horizon + (home - horizon) * scale;
-    if (time - this.grabTime > .32) this.grabbed = false;
+    const sail = Math.min(0.117, aspect * 0.185) * scale;
+    const edge = sail * .6 / aspect;
+    if (this.grabbed && time - this.grabTime > .32) this.release(Infinity);
     while (remaining > 0) {
       const dt = Math.min(remaining, 1 / 90);
       if (this.grabbed) {
@@ -93,30 +137,43 @@ export class Sailing {
         remaining -= dt;
         continue;
       }
-      if (this.height > 0) {
-        this.fall += dt * 2.8;
+      const airborne = this.height > 0 || this.fall < 0;
+      this.impactAge += dt;
+      if (airborne) {
+        this.velocity *= Math.exp(-.32 * dt);
+        this.fall += dt * 3.35;
         this.height = Math.max(0, this.height - this.fall * dt);
-        if (!this.height) {
-          this.last = -10;
-          this.touch(aspect * (.49 + this.drift * .31), waterline, aspect, time, false);
-          this.fall = 0;
+        if (this.height > waterline - sail * 1.15) {
+          this.height = waterline - sail * 1.15;
+          this.fall = Math.max(0, this.fall);
         }
-        remaining -= dt;
-        continue;
+      } else {
+        this.velocity += (10 * (this.impulse + this.crosswind * strength - this.drift) - 4.1 * this.velocity) * dt;
       }
-      const pressure = this.impulse;
-      this.velocity += (10 * (pressure - this.drift) - 4.1 * this.velocity) * dt;
       this.drift += this.velocity * dt;
+      const bounded = Math.max((edge - .49) / .31, Math.min((.51 - edge) / .31, this.drift));
+      if (bounded !== this.drift) this.velocity *= -.12;
+      this.drift = bounded;
+      if (airborne && !this.height) {
+        this.impact = Math.min(1, this.fall / 1.8);
+        this.impactAge = 0;
+        this.last = -10;
+        this.touch(aspect * (.49 + this.drift * .31), waterline, aspect, time - remaining + dt, false);
+        this.waves[((this.index + waveCount - 1) % waveCount) * 4 + 3] = .45 + .85 * this.impact;
+        this.velocity *= .52;
+        this.fall = 0;
+      }
       this.impulse *= Math.exp(-2.2 * dt);
       remaining -= dt;
     }
-    const sail = Math.min(0.117, aspect * 0.185) * scale;
+    const splash = this.impact * Math.exp(-5 * this.impactAge);
+    const rebound = splash * Math.sin(17 * this.impactAge);
     const bob = Math.sin(time * 1.83) + 0.4 * Math.sin(time * 3.17);
     const x = aspect * (0.49 + this.drift * 0.31) + sail * Math.sin(time * 0.78) * 0.057;
-    const y = waterline - this.height + sail * (bob * 0.014 - 0.09 * Math.abs(this.drift));
-    const heel = 0.028 * Math.cos(time * 1.83) + 0.018 * gust + 0.032 * this.velocity;
+    const y = waterline - this.height + sail * (rebound * .16 + bob * 0.014 - 0.09 * Math.abs(this.drift));
+    const heel = 0.028 * Math.cos(time * 1.83) + 0.018 * gust + 0.09 * rebound + .16 * Math.tanh(this.velocity * (this.height ? .7 : .2));
     this.pose = { x, y, sail };
-    return { x, y, sail, heel, lift: this.height, wake: Math.min(1, Math.abs(this.velocity) + Math.abs(gust) * 0.5) };
+    return { x, y, sail, heel, lift: this.height, wake: Math.min(1, splash + Math.abs(this.velocity) + Math.abs(gust) * 0.5) };
   }
 }
 

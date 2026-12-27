@@ -230,7 +230,7 @@ export class AppComponent {
     if (!rect.height || !Number.isFinite(detail.x) || !Number.isFinite(detail.y)) return;
     if (!this.clock.active && detail.closed) return;
     const ratio = rect.width / rect.height;
-    detail.state = this.clock.sailing.grip(detail.x * ratio, detail.y, detail.closed, detail.start, this.clock.time);
+    detail.state = this.clock.sailing.grip(detail.x * ratio, detail.y, detail.closed, detail.start, this.clock.time, detail.cancelled);
     if (!detail.closed) this.clock.point(detail.x * ratio, detail.y, ratio, false);
   }
   point(e: PointerEvent) {
