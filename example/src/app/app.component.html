@@ -1,5 +1,5 @@
 <main [class.focus]="focusMode()" [class.day]="!scene().night">
-  <div class="view" aria-hidden="true" (pointermove)="point($event)" (pointerdown)="point($event)">
+  <div class="view" aria-hidden="true" (lakepalm)="palm($event)" (pointermove)="point($event)" (pointerdown)="point($event)">
     <div
       class="surface"
       [style.width.%]="pixelScale() * 100"
@@ -274,8 +274,8 @@
     <button class="location" (click)="mountain.set(true); seed.set(seed() + 1); settings.close()">
       <glyph name="dice" />{{ text('Новый рельеф', 'New terrain') }}
     </button>
-    <p>{{ text('Стереомикрофон двигает лодку в сторону более громкого канала. С моно работает сила порыва. Звук остаётся на устройстве.',
-        'The boat follows the louder channel in stereo. Mono controls gust strength. Audio stays on your device.') }}</p>
+    <p>{{ text('Стереомикрофон двигает лодку в сторону более громкого канала. В моно коснитесь воды слева или справа, чтобы выбрать направление. Звук остаётся на устройстве.',
+        'The boat follows the louder channel in stereo. In mono, tap the left or right side of the lake to choose direction. Audio stays on your device.') }}</p>
     <a class="option" href="https://plnv.github.io/product-builder/" target="_blank" rel="noopener"
       >{{ text('Евгений Пальянов', 'Evgeny Palyanov') }} ↗</a
     >

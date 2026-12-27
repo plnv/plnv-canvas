@@ -23,9 +23,21 @@ export class Sailing {
   private velocity = 0;
   private aspect = 0;
   private impulse = 0;
+  private helm = 0;
+  private helmUntil = -1;
+  monoSign = 1;
+
+  palm(x: number, time: number) {
+    this.helm = Math.max(-1, Math.min(1, (x - 0.5) * 2.8));
+    this.helmUntil = time + 0.28;
+  }
 
   touch(x: number, y: number, ratio: number, t: number, tap: boolean) {
-    if (tap && y > shore) this.impulse = Math.min(1, this.impulse + 0.45);
+    if (tap && y > shore) {
+      this.monoSign = x < ratio / 2 ? -1 : 1;
+      this.impulse = this.monoSign * 0.95;
+      this.helmUntil = -1;
+    }
     if (y <= shore || y > 1) return;
     if (!tap && (t - this.last < 0.09 || Math.hypot(x - this.prevX, y - this.prevY) < 0.009)) return;
     const p = onLake(x, y, ratio);
@@ -44,7 +56,7 @@ export class Sailing {
     this.previous = time;
     while (remaining > 0) {
       const dt = Math.min(remaining, 1 / 90);
-      const pressure = Math.min(1, gust + this.impulse);
+      const pressure = time < this.helmUntil ? this.helm : Math.max(-1, Math.min(1, gust + this.impulse));
       this.velocity += (10 * (pressure - this.drift) - 4.1 * this.velocity) * dt;
       this.drift += this.velocity * dt;
       this.impulse *= Math.exp(-2.2 * dt);

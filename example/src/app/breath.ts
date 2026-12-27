@@ -22,8 +22,8 @@ export function energy(db: Float32Array, binHz: number) {
 
 // Stereo level difference is a horizontal cue, not an angle measurement.
 // Suppress small channel differences and preserve a push on mono devices.
-export function steering(left: number, right: number, stereo: boolean) {
-  if (!stereo) return 1;
+export function steering(left: number, right: number, stereo: boolean, monoSign = 1) {
+  if (!stereo) return monoSign;
   const balance = (right - left) / (left + right + 1e-8);
   return Math.sign(balance) * Math.min(1, Math.max(0, Math.abs(balance) - 0.05) * 2.8);
 }
@@ -139,7 +139,7 @@ export class Breath {
           const target = Math.min(1, Math.sqrt(Math.max(l, r) / (0.084 + leftFloor + rightFloor)));
           const k = 1 - Math.exp(-dt / (target > level ? 0.075 : 0.42));
           level += (target - level) * k;
-          const direction = steering(l, r, stereo);
+          const direction = steering(l, r, stereo, this.clock.sailing.monoSign);
           this.clock.gust += (target * direction - this.clock.gust) * (1 - Math.exp(-dt / (target ? 0.11 : 0.5)));
           this.clock.travel += this.clock.gust * dt;
           if (now - meter > 60) {

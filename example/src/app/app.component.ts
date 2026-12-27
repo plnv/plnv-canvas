@@ -225,6 +225,14 @@ export class AppComponent {
     this.mic.stop();
     this.focusMode.set(!this.focusMode());
   }
+  palm(e: Event) {
+    const {x, y} = (e as CustomEvent).detail;
+    if (!this.clock.active || !Number.isFinite(x) || !Number.isFinite(y)) return;
+    this.clock.sailing.palm(x, this.clock.time);
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const ratio = rect.width / rect.height;
+    this.clock.point(x * ratio, y, ratio, false);
+  }
   point(e: PointerEvent) {
     const { left, top, width, height } = (e.currentTarget as HTMLElement).getBoundingClientRect();
     if (height > 0) {
