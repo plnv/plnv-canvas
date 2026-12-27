@@ -88,7 +88,9 @@ function mount(){
    stop()
    say(failed?t('Не удалось загрузить модель. Попробуйте ещё раз','Could not load tracking. Try again'):t('Нет доступа к камере','Camera unavailable'))
  }
- }
+ } 
+ if(!document.hidden)b.click()
+ else document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!video)b.click()},{once:true})
 }
 function measure(points,aspect){
  if(points?.length!==21)return null
