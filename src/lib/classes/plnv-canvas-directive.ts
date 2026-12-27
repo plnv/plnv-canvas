@@ -1,11 +1,25 @@
-import { ElementRef, inject, Injectable, Injector, OnDestroy, OnInit } from '@angular/core';
+import { ElementRef, inject, Directive, Input, booleanAttribute, numberAttribute, Injector, OnDestroy, OnInit } from '@angular/core';
 import { PlnvCanvasRenderService } from '../services/plnv-canvas-render.service';
 
 export type ContextType = CanvasRenderingContext2D | WebGL2RenderingContext;
 
-@Injectable()
+import { measureLater } from '../services/frames';
+
+@Directive()
 export abstract class PlnvCanvasHostBase<T = ContextType> implements OnInit, OnDestroy {
-    public readonly dpr: number = window.devicePixelRatio || 1;
+    @Input({transform: numberAttribute}) maxDpr = Infinity;
+    @Input({transform: numberAttribute}) maxBitmapPixels = Infinity;
+    @Input({transform: booleanAttribute}) deferInitialSize = false;
+    @Input({transform: booleanAttribute}) set renderPaused(value: boolean) {
+        this.renderService.renderPaused = value;
+    }
+    private cancelRead?: () => void;
+
+    get dpr() {
+        const budget = this.maxBitmapPixels >= 1 ? this.maxBitmapPixels : Infinity;
+        return Math.min(window.devicePixelRatio || 1, this.maxDpr > 0 ? this.maxDpr : Infinity,
+            Math.sqrt(budget / Math.max(1, this.width * this.height)));
+    }
     public readonly injector = inject(Injector);
 
     public drawAll = () => {
@@ -43,19 +57,13 @@ export abstract class PlnvCanvasHostBase<T = ContextType> implements OnInit, OnD
         if (!parentElement) {
             return;
         }
-        const { clientWidth, clientHeight } = parentElement;
-
-        this.width = clientWidth;
-        this.height = clientHeight;
-        this.setCanvasSize(clientWidth, clientHeight, this.dpr);
-
         this.context = this.canvasElement.getContext(this.contextId) as T;
 
         this.renderService.canvasElement = this.canvasElement;
         this.renderService.context = this.context;
 
-        this.renderService.clearContext = this.clearContext;
-        this.renderService.scaleContext = this.scaleContext;
+        this.renderService.clearContext = () => this.clearContext();
+        this.renderService.scaleContext = scale => this.scaleContext(scale);
 
         if (this.isPerformanceMode) {
             this.renderService.lowMode = (value) => this.lowMode(value);
@@ -64,13 +72,20 @@ export abstract class PlnvCanvasHostBase<T = ContextType> implements OnInit, OnD
             this.renderService.lowMode = () => this.clearContext();
         }
 
-        this.setServiceSize();
-        this.scaleContext();
-
-        this.resizeObserver.observe(parentElement);
+        const measure = () => {
+            const { clientWidth, clientHeight } = parentElement;
+            return () => {
+                if (!this.canvasElement) return;
+                this.onResize(clientWidth, clientHeight);
+                this.resizeObserver.observe(parentElement);
+            };
+        };
+        if (this.deferInitialSize) this.cancelRead = measureLater(measure);
+        else measure()();
     }
 
     ngOnDestroy() {
+        this.cancelRead?.();
         this.resizeObserver.disconnect();
         this.setCanvasSize(0, 0, 0);
         this.canvasElement = null as unknown as HTMLCanvasElement;
@@ -80,33 +95,26 @@ export abstract class PlnvCanvasHostBase<T = ContextType> implements OnInit, OnD
     protected abstract scaleContext(dpr?: number): void;
     protected abstract clearContext(): void;
 
-    private onResize(width: number, height: number): void {
-        let resizeDetected = false;
-        if (width) {
-            width = parseInt(String(width), 10);
-            if (this.width !== width) {
-                this.width = width;
-                resizeDetected = true;
-            }
-        }
+    ngOnChanges() {
+        if (this.context && this.width && this.height) this.onResize(this.width, this.height);
+    }
 
-        if (height) {
-            height = parseInt(String(height), 10);
-            if (this.height !== height) {
-                this.height = height;
-                resizeDetected = true;
-            }
-        }
-
-        if (resizeDetected) {
-            this.highMode();
-            this.renderService.do();
-        }
+    private onResize(width: number, height: number) {
+        if (!this.context) return;
+        width = Math.floor(width);
+        height = Math.floor(height);
+        if (this.width === width && this.height === height &&
+            this.canvasElement.width === Math.floor(width * this.dpr) &&
+            this.canvasElement.height === Math.floor(height * this.dpr)) return;
+        this.width = width;
+        this.height = height;
+        this.highMode();
+        this.renderService.changeDetection();
     }
 
     private lowMode(time: number): void {
         const oneToFloor = 1 - Math.floor(time / 50) * 0.1;
-        const scale = Math.max(oneToFloor, 0.6);
+        const scale = Math.min(this.dpr, Math.max(oneToFloor, 0.6));
         this.setCanvasSize(this.width, this.height, scale);
         this.scaleContext(1);
         this.setServiceSize(this.width * scale, this.height * scale);
@@ -122,14 +130,16 @@ export abstract class PlnvCanvasHostBase<T = ContextType> implements OnInit, OnD
     }
 
     private setCanvasSize(width: number, height: number, scale: number, element = this.canvasElement): void {
-        element.width = Math.floor(width * scale);
-        element.height = Math.floor(height * scale);
+        const w = Math.floor(width * scale), h = Math.floor(height * scale);
+        // Shrink before growing to avoid an oversized intermediate allocation.
+        if (element.width > w) element.width = w;
+        if (element.height !== h) element.height = h;
+        if (element.width !== w) element.width = w;
         element.style.width = this.width + 'px';
         element.style.height = this.height + 'px';
     }
 
     private setServiceSize(width: number = this.width, height: number = this.height): void {
-        this.renderService.width = Math.floor(width);
-        this.renderService.height = Math.floor(height);
+        this.renderService.setAreaDimensions(Math.floor(width), Math.floor(height));
     }
 }

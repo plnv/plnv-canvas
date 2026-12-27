@@ -1,4 +1,4 @@
-import { booleanAttribute, Directive, Input, OnInit } from '@angular/core';
+import { booleanAttribute, Directive, Input } from '@angular/core';
 import { PlnvCanvasHostBase } from '../classes/plnv-canvas-directive';
 import { PlnvCanvasRenderService } from '../services/plnv-canvas-render.service';
 
@@ -8,7 +8,7 @@ import { PlnvCanvasRenderService } from '../services/plnv-canvas-render.service'
     providers: [PlnvCanvasRenderService],
     exportAs: 'plnvCanvasDirective',
 })
-export class PlnvCanvas2dDirective extends PlnvCanvasHostBase<CanvasRenderingContext2D> implements OnInit {
+export class PlnvCanvas2dDirective extends PlnvCanvasHostBase<CanvasRenderingContext2D> {
     @Input({ transform: booleanAttribute }) performanceMode = false;
 
     @Input() set plnvCanvasRedraw(_: unknown) {
@@ -21,16 +21,12 @@ export class PlnvCanvas2dDirective extends PlnvCanvasHostBase<CanvasRenderingCon
         return this.performanceMode;
     }
 
-    override ngOnInit() {
-        super.ngOnInit();
-        this.context.imageSmoothingEnabled = false;
-    }
-
     protected clearContext() {
         this.context.clearRect(0, 0, this.width, this.height);
     }
 
     protected scaleContext(dpr = this.dpr) {
-        this.context.scale(dpr, dpr);
+        this.context.setTransform(dpr, 0, 0, dpr, 0, 0);
+        this.context.imageSmoothingEnabled = false;
     }
 }

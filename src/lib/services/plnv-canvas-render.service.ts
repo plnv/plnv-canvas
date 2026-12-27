@@ -1,5 +1,7 @@
 import { Injectable, OnDestroy, SimpleChanges } from '@angular/core';
-import { auditTime, filter, MonoTypeOperatorFunction, Subject, Subscription } from 'rxjs';
+import { auditTime, MonoTypeOperatorFunction, BehaviorSubject } from 'rxjs';
+
+import { enqueue, forget } from './frames';
 
 export type RenderTask = (ctx: unknown) => void;
 export type NeedRedraw = () => boolean;
@@ -16,26 +18,35 @@ export class PlnvCanvasRenderService<T> implements OnDestroy {
     public scaleSize = 1;
     public width = 0;
 
-    private readonly animationsSet: Set<NeedRedraw> = new Set<NeedRedraw>();
-    private readonly checkTasksSubject: Subject<void> = new Subject();
-    private readonly currentValues = new Map<string, unknown>();
-    private readonly tasks: RenderTask[] = [];
+    private readonly sizes = new BehaviorSubject({width: 0, height: 0});
+    readonly areaDimensions$ = this.sizes.asObservable();
+    private layers = new WeakMap<Node, {draw: RenderTask; animate: NeedRedraw}>();
+    private tasks: {draw: RenderTask; animate: NeedRedraw}[] = [];
+    private dirty = true;
+    private paused = false;
+    private disposed = false;
 
-    private elementToTaskMap = new WeakMap<HTMLElement, RenderTask>();
-    private requestId?: number;
-    private subscription!: Subscription;
+    get renderPaused() { return this.paused; }
+    set renderPaused(value: boolean) {
+        if (value === this.paused) return;
+        this.paused = value;
+        if (value) forget(this.paint);
+        else this.changeDetection();
+    }
 
-    constructor() {
-        this.subscribeToTasks();
+    setAreaDimensions(width: number, height: number) {
+        this.width = width;
+        this.height = height;
+        const last = this.sizes.value;
+        if (last.width !== width || last.height !== height) this.sizes.next({width, height});
     }
 
     ngOnDestroy() {
-        this.cancelAnimation();
-        this.subscription?.unsubscribe();
-        this.animationsSet.clear();
-        this.tasks.length = 0;
-        this.currentValues.clear();
-        this.elementToTaskMap = new WeakMap<HTMLElement, RenderTask>();
+        this.disposed = true;
+        forget(this.paint);
+        this.tasks = [];
+        this.layers = new WeakMap();
+        this.sizes.complete();
         this.canvasElement = null as unknown as HTMLCanvasElement;
         this.context = null as unknown as T;
     }
@@ -50,110 +61,58 @@ export class PlnvCanvasRenderService<T> implements OnDestroy {
 
     public highMode() {}
 
-    public addElement(element: HTMLElement, taskFn: RenderTask, needRedrawFn: NeedRedraw): void {
-        this.elementToTaskMap.set(element, taskFn);
-        this.animationsSet.add(needRedrawFn);
-
+    addElement(element: HTMLElement, draw: RenderTask, animate: NeedRedraw) {
+        this.layers.set(element, {draw, animate});
         this.mutateElements();
     }
 
-    public removeElement(element: HTMLElement, needRedrawFn: NeedRedraw) {
-        this.elementToTaskMap.delete(element);
-        this.animationsSet.delete(needRedrawFn);
-
+    removeElement(element: HTMLElement, _animate: NeedRedraw) {
+        this.layers.delete(element);
         this.mutateElements();
     }
 
-    public mutateElements() {
-        this.actualizeTaskByChildNodes();
+    mutateElements() {
+        this.dirty = true;
         this.changeDetection();
     }
 
-    public mutateElementsNow(): void {
-        this.actualizeTaskByChildNodes();
-        if (this.isReady()) {
-            this.checkTasks();
-        }
+    mutateElementsNow() {
+        this.dirty = true;
+        forget(this.paint);
+        this.paint();
     }
 
-    public do(): void {
-        this.executeTasks();
+    changeDetection(_changes?: SimpleChanges) {
+        if (this.ready()) enqueue(this.paint);
     }
 
-    public changeDetection(changes?: SimpleChanges): void {
-        let changed = !changes;
-        if (changes) {
-            for (const i in changes) {
-                const currentValue = changes[i].currentValue;
+    private ready() {
+        return !this.disposed && !this.paused && this.context && this.width > 1 && this.height > 1;
+    }
 
-                if (!Object.is(this.currentValues.get(i), currentValue)) {
-                    this.currentValues.set(i, currentValue);
-                    changed = true;
-                }
+    do() {
+        if (!this.ready()) return;
+        if (this.dirty) {
+            const next = [];
+            for (let node = this.canvasElement.lastChild; node; node = node.previousSibling) {
+                const layer = this.layers.get(node);
+                if (layer) next.push(layer);
             }
+            this.tasks = next;
+            this.dirty = false;
         }
-
-        if (changed) {
-            this.checkTasksSubject.next();
-        }
+        for (const layer of this.tasks) layer.draw(this.context);
     }
 
-    private subscribeToTasks() {
-        this.subscription = this.checkTasksSubject
-            .pipe(filter(() => this.isReady()), renderAudit())
-            .subscribe(() => {
-                this.checkTasks();
-            });
-    }
-
-    private actualizeTaskByChildNodes() {
-        this.tasks.length = 0;
-        const canvas = this.canvasElement;
-        canvas?.childNodes.forEach((node) => {
-            const el = node as HTMLElement;
-            const task = this.elementToTaskMap.get(el);
-            if (task) {
-                this.tasks.unshift(task);
-            }
-        });
-    }
-
-    private isReady() {
-        return this.context && this.width > 1 && this.height > 1;
-    }
-
-    private checkTasks() {
+    private readonly paint = () => {
+        if (!this.ready()) return;
         this.clearContext();
-        this.executeTasks();
-        this.requestAnimation(performance.now());
-        this.currentValues.clear();
-    }
-
-    private cancelAnimation() {
-        this.requestId && cancelAnimationFrame(this.requestId);
-        this.requestId = undefined;
-    }
-
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    private requestAnimation(time?: number): void {
-        let animate = false;
-        for (const isAnimationRequired of this.animationsSet) {
-            if (isAnimationRequired() === true) {
-                animate = true;
+        this.do();
+        for (const layer of this.tasks) {
+            if (layer.animate()) {
+                this.changeDetection();
                 break;
             }
         }
-        if (animate) {
-            this.cancelAnimation();
-            this.requestId = requestAnimationFrame((time) => {
-                this.clearContext();
-                this.executeTasks();
-                this.requestAnimation(time);
-            });
-        }
-    }
-
-    private executeTasks() {
-        for (const task of this.tasks) task(this.context);
-    }
+    };
 }

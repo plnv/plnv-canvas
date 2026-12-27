@@ -148,3 +148,17 @@ export class MyLayerDirective extends PlnvCanvasElement<CanvasRenderingContext2D
 Это обычный `@Input()` (сеттер): при каждом изменении привязки вызывается пересборка очереди отрисовки. Удобно передавать счётчик или `signal()` в шаблоне, например `[plnvCanvasRedraw]="redrawToken()"`.
 
 [Евгений Пальянов](https://plnv.github.io/product-builder/) · [i-fly@mail.ru](mailto:i-fly@mail.ru) · [+7 921 948-35-44](tel:+79219483544)
+
+### Управление нагрузкой
+
+Оба типа холстов используют общую очередь requestAnimationFrame. Несколько изменений до следующего кадра дают одну перерисовку. Статические холсты не поддерживают цикл анимации.
+
+```html
+<canvas plnvCanvas2d [maxDpr]="2" [maxBitmapPixels]="2300000"
+        [renderPaused]="!visible" deferInitialSize></canvas>
+```
+
+- `maxDpr` и `maxBitmapPixels` ограничивают разрешение буфера без изменения размеров в CSS.
+- `deferInitialSize` группирует измерения контейнеров в микрозадаче до выделения буферов.
+- `renderPaused` приостанавливает рисование. При возобновлении холст обновляется.
+- `areaDimensions$` сервиса сообщает размеры области рисования.

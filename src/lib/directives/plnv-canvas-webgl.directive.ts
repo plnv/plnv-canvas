@@ -23,7 +23,7 @@ export class PlnvCanvasWebglDirective extends PlnvCanvasHostBase<WebGL2Rendering
 
     protected clearContext() {}
 
-    protected scaleContext(dpr = this.dpr) {
-        this.context.viewport(0, 0, this.width * dpr, this.height * dpr);
+    protected scaleContext() {
+        this.context.viewport(0, 0, this.canvasElement.width, this.canvasElement.height);
     }
 }
