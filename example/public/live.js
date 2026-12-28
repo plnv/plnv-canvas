@@ -3,17 +3,48 @@ if(!host||!/^plnv-live\.[a-z0-9-]+\.workers\.dev$/.test(host))throw Error('Missi
 const lake=location.pathname.includes('plnv-canvas'),page=lake?'lake':'portfolio'
 const admin=location.hash==='#inbox'
 function count(type){
- if(!admin&&navigator.doNotTrack!=='1')fetch('https://'+host+'/event',{method:'POST',body:page+'.'+type,keepalive:true,referrerPolicy:'no-referrer',credentials:'omit'}).catch(()=>{})
+ if(!admin&&navigator.doNotTrack!=='1'&&!navigator.globalPrivacyControl)fetch('https://'+host+'/event',{method:'POST',body:page+'.'+type,keepalive:true,referrerPolicy:'origin',credentials:'omit'}).catch(()=>{})
 }
-count('view')
+function source(){
+ const tags=['hh','habr','setka','github','telegram','linkedin','youtube','getmatch','medium','instagram','tiktok','email']
+ const tag=new URLSearchParams(location.search).get('utm_source')?.toLowerCase()
+ if(tags.includes(tag))return tag
+ if(!document.referrer)return 'direct'
+ try{
+  const h=new URL(document.referrer).hostname
+  if(h===location.hostname)return 'internal'
+  const domains={'hh.ru':'hh','habr.com':'habr','setka.ru':'setka','github.com':'github','t.me':'telegram','telegram.org':'telegram','linkedin.com':'linkedin','lnkd.in':'linkedin','youtube.com':'youtube','youtu.be':'youtube','getmatch.ru':'getmatch','medium.com':'medium','instagram.com':'instagram','tiktok.com':'tiktok','google.com':'search','ya.ru':'search','yandex.ru':'search','bing.com':'search'}
+  for(const [domain,id] of Object.entries(domains))if(h===domain||h.endsWith('.'+domain))return id
+ }catch{}
+ return 'other'
+}
+count('view.'+source())
 let elapsed=0
-const timer=setInterval(()=>{if(!document.hidden&&++elapsed===30){clearInterval(timer);count('engaged')}},1000)
+const timer=setInterval(()=>{
+ if(document.hidden)return
+ if(++elapsed===30)count('engaged')
+ if(elapsed===60){clearInterval(timer);count('minute')}
+},1000)
 document.addEventListener('click',e=>{
- const a=e.target.closest('a')
+ const a=e.composedPath().find(n=>n instanceof HTMLAnchorElement)
  if(a?.href.includes('/plnv-canvas/'))count('demo')
- if(a&&/^(mailto:|tel:|https:\/\/t.me\/)/.test(a.href))count('contact')
+ if(a?.hostname==='github.com')count('github')
+ if(a&&/^(mailto:|tel:|https:\/\/t\.me\/)/.test(a.href)){
+  count('contact')
+  count(a.protocol==='tel:'?'phone':a.protocol==='mailto:'?'email':'telegram')
+ }
  if(lake&&e.target.closest('.transport,.modes'))count('demo')
+ if(lake&&e.target.closest('.camera'))count('camera')
+ if(lake&&e.target.closest('.mic'))count('wind')
 })
+if(lake){
+ let held=false
+ document.addEventListener('lakepalm',e=>{
+  const active=e.detail?.state==='held'
+  if(active&&!held)count('grip')
+  held=active
+ },true)
+}
 if(!lake){
  const ru=document.documentElement.lang!=='en'
  const root=document.createElement('aside')
