@@ -9,6 +9,9 @@ function mount(){
   const cursor=document.querySelector('.hand-cursor')
   const text=(ru,en)=>document.documentElement.lang==='en'?en:ru
   const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
+  // WebKit can expose frame callbacks and OffscreenCanvas even when a
+  // detached camera video never presents frames. Keep playback inline.
+  const webkit=ios||(/AppleWebKit/.test(navigator.userAgent)&&!/Chrome|Chromium|Edg\//.test(navigator.userAgent))
   let session,noticeTimer
   function notify(message,ms=3500){
     clearTimeout(noticeTimer)
@@ -44,7 +47,8 @@ function mount(){
     const video=document.createElement('video')
     video.playsInline=true
     video.muted=true
-    if(ios){
+    video.setAttribute('playsinline','')
+    if(webkit){
       video.autoplay=true
       video.setAttribute('aria-hidden','true')
       video.style.cssText='position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none'
@@ -53,7 +57,7 @@ function mount(){
     let worker,detector,frameId,lossTimer,timeout,usingFallback=false,pending=false
     let lastFrame=-1,lastSeen=-1,gesture=new Pinch()
     let freshFrame=false
-    const videoFrames=!ios&&typeof video.requestVideoFrameCallback==='function'
+    const videoFrames=!webkit&&typeof video.requestVideoFrameCallback==='function'
     const current={
       close(){
         clearTimeout(lossTimer)
@@ -121,15 +125,15 @@ function mount(){
       schedule()
       const mediaTime=meta?.mediaTime??video.currentTime
       // Drop intermediate frames, never enqueue a backlog of camera images.
-      if(!ios&&mediaTime===lastFrame)return
-      if(ios&&now-lastFrame<33)return
-      lastFrame=ios?now:mediaTime
+      if(!webkit&&mediaTime===lastFrame)return
+      if(webkit&&now-lastFrame<33)return
+      lastFrame=webkit?now:mediaTime
       freshFrame=true
       if(!pending)capture()
     }
     async function capture(){
       freshFrame=false
-      if(video.readyState<2||document.querySelector('dialog[open], main.still'))return
+      if(video.readyState<2||!video.videoWidth||!video.videoHeight||document.querySelector('dialog[open], main.still'))return
       const at=performance.now()
       pending=true
       if(worker){
@@ -173,7 +177,7 @@ function mount(){
     }
     try{
       const stream=await navigator.mediaDevices.getUserMedia({
-        video:{width:{ideal:640},height:{ideal:480},facingMode:'user',frameRate:{ideal:ios?30:60,max:60}},audio:false
+        video:{width:{ideal:640},height:{ideal:480},facingMode:'user',frameRate:{ideal:webkit?30:60,max:60}},audio:false
       })
       if(session!==current){stream.getTracks().forEach(track=>track.stop());return}
       video.srcObject=stream
@@ -181,7 +185,7 @@ function mount(){
       await video.play()
       if(session!==current)return
       notify(text('Включаю жесты…','Starting hand tracking…'),0)
-      if(ios||!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap)return fallback()
+      if(webkit||!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap)return fallback()
       try{
         const thread=worker=new Worker(new URL('./hand-worker.js?v=2',import.meta.url))
         timeout=setTimeout(fallback,17000)
