@@ -1,5 +1,5 @@
 import { FilesetResolver, HandLandmarker } from './vision/vision_bundle.mjs'
-import { measure } from './pinch.mjs?v=2'
+import { measure } from './pinch.mjs?v=3'
 
 export async function makeDetector(delegate='CPU') {
   const vision=path=>new URL('./vision/'+path,import.meta.url).href

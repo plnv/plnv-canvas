@@ -20,7 +20,11 @@ export function measure(points,world,aspect) {
   const weight=Math.max(0,Math.min(1,(.47-screen.third)/.22))
   const center=k=>(points[4][k]+points[8][k]+weight*points[12][k])/(2+weight)
   const map=n=>Math.min(1,Math.max(0,(n-.5)*1.32+.5))
-  return {x:map(1-center('x')),y:map(center('y')),gap}
+  // Mirror the camera and keep the hand anchored to the filtered cursor.
+  // Palm units preserve proportions across video and display aspect ratios.
+  const cx=center('x'),cy=center('y')
+  const hand=points.map(p=>[(cx-p.x)*aspect/screen.palm,(p.y-cy)/screen.palm])
+  return {x:map(1-cx),y:map(cy),gap,hand}
 }
 
 export class Pinch {

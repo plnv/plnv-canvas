@@ -1,7 +1,7 @@
 // The bundled MediaPipe WASM loader calls importScripts in a classic worker.
 ;(async()=>{
   try {
-    const {makeDetector}=await import('./detector.mjs?v=2')
+    const {makeDetector}=await import('./detector.mjs?v=3')
     let detector
     try { detector=await makeDetector('GPU') }
     catch { detector=await makeDetector('CPU') }

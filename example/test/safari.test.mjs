@@ -6,7 +6,7 @@ import {Pinch} from '../public/pinch.mjs'
 
 const source=readFileSync(new URL('../public/motion.js',import.meta.url),'utf8')
   .replace(/^import .*$/m,'')
-  .replace("import('./detector.mjs?v=2')",'Promise.resolve({makeDetector:fakeDetector})')
+  .replace("import('./detector.mjs?v=3')",'Promise.resolve({makeDetector:fakeDetector})')
   .replaceAll('import.meta.url',"'https://example.org/motion.js'")
 
 for(const platform of ['Macintosh','iPhone'])test(platform+' Safari tracks even without video frame callbacks',async()=>{
@@ -18,19 +18,25 @@ for(const platform of ['Macintosh','iPhone'])test(platform+' Safari tracks even 
     requestVideoFrameCallback(){throw Error('no callbacks on this video')}}
   const track={stop(){stopped=true}}
   const button={setAttribute:noop,removeAttribute:noop,dataset:{}}
-  const cursor={style:{},dataset:{},classList:{toggle:noop}}
+  const tips=[],lines=[]
+  const ctx=new Proxy({
+    setLineDash(dash){if(dash.length)lines.push([...dash])},
+    fill(){if(this.fillStyle!=='#ffffffdf')tips.push(this.fillStyle)}
+  },{get:(obj,k)=>obj[k]??noop})
+  const overlay={style:{},getContext:()=>ctx}
+  const cursor={append(el){assert.equal(el,overlay)},style:{},dataset:{},classList:{toggle:noop}}
   const view={dispatchEvent(e){events.push(e.detail)}}
   const els={'.transport .camera':button,'main .view':view,'.hand-note':{},'.hand-cursor':cursor}
-  const document={documentElement:{},querySelector:k=>els[k],createElement:()=>video,
+  const document={documentElement:{},querySelector:k=>els[k],createElement:tag=>tag==='canvas'?overlay:video,
     addEventListener:noop,body:{append(){attached=true}}}
   vm.runInNewContext(source,{Pinch,document,window:{Worker:true,OffscreenCanvas:true,createImageBitmap:true},
     navigator:{userAgent:platform+' AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15',
       mediaDevices:{getUserMedia:async()=>({getTracks:()=>[track],getVideoTracks:()=>[track]})}},
     CustomEvent:class{constructor(_,o){this.detail=o.detail}},MutationObserver:class{observe(){}},
     addEventListener:noop,setTimeout:noop,clearTimeout:noop,location:{search:'?preview'},URLSearchParams,
-    innerWidth:800,innerHeight:600,performance:{now:()=>200-samples.length*40},
+    devicePixelRatio:2,innerWidth:800,innerHeight:600,performance:{now:()=>200-samples.length*40},
     requestAnimationFrame:cb=>{frame=cb},cancelAnimationFrame:noop,
-    fakeDetector:async()=>({close:noop,detect:()=>({x:.5,y:.5,gap:samples.shift()})})})
+    fakeDetector:async()=>({close:noop,detect:()=>({x:.5,y:.5,gap:samples.shift(),hand:Array(21).fill([0,0])})})})
   await button.onclick()
   assert.ok(attached&&video.playsInline&&video.muted)
   frame(40)
@@ -41,6 +47,8 @@ for(const platform of ['Macintosh','iPhone'])test(platform+' Safari tracks even 
   assert.deepEqual(events.map(e=>e.closed),[false,true,true,false])
   assert.equal(events.filter(e=>e.start).length,1)
   assert.equal(cursor.hidden,false)
+  assert.deepEqual(lines,[[3,5],[3,5]])
+  assert.deepEqual(tips,events.flatMap(e=>Array(2).fill(e.closed?'#ffd47c':'#66ffdf')))
   await button.onclick()
   assert.ok(stopped&&!attached&&cursor.hidden)
 })

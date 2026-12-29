@@ -1,4 +1,4 @@
-import {Pinch} from './pinch.mjs?v=2'
+import {Pinch} from './pinch.mjs?v=3'
 
 function mount(){
   const button=document.querySelector('.transport .camera')
@@ -7,6 +7,7 @@ function mount(){
   if(!button)return
   const note=document.querySelector('.hand-note')
   const cursor=document.querySelector('.hand-cursor')
+  const drawHand=handOverlay(cursor)
   const text=(ru,en)=>document.documentElement.lang==='en'?en:ru
   const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
   // WebKit can expose frame callbacks and OffscreenCanvas even when a
@@ -106,6 +107,7 @@ function mount(){
       const detail=gesture.update(sample,at)
       view.dispatchEvent(new CustomEvent('lakepalm',{detail}))
       if(detail.state==='inactive'){cursor.hidden=true;return}
+      drawHand(sample.hand,detail.closed)
       cursor.hidden=false
       const state=detail.state
       if(button.dataset.tracking!==state){
@@ -167,7 +169,7 @@ function mount(){
       worker=null
       clearTimeout(timeout)
       try {
-        const {makeDetector}=await import('./detector.mjs?v=2')
+        const {makeDetector}=await import('./detector.mjs?v=3')
         if(session!==current)return
         const local=await makeDetector()
         if(session!==current){local.close();return}
@@ -187,7 +189,7 @@ function mount(){
       notify(text('Включаю жесты…','Starting hand tracking…'),0)
       if(webkit||!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap)return fallback()
       try{
-        const thread=worker=new Worker(new URL('./hand-worker.js?v=2',import.meta.url))
+        const thread=worker=new Worker(new URL('./hand-worker.js?v=3',import.meta.url))
         timeout=setTimeout(fallback,17000)
         thread.onerror=fallback
         thread.onmessage=({data})=>{
@@ -206,3 +208,62 @@ function mount(){
   }
 }
 mount()
+
+// A child of the cursor follows its transform and hides on tracking loss.
+function handOverlay(cursor){
+  const paths=[[0,1,2,3,4],[0,5,6,7,8],[5,9,10,11,12],[9,13,14,15,16],[13,17,18,19,20],[17,0]]
+  let canvas,ctx
+  return (hand,closed)=>{
+    if(!hand)return
+    if(!canvas){
+      canvas=document.createElement('canvas')
+      canvas.style.cssText='position:absolute;left:0;top:0;transform:translate(-50%,-50%);z-index:-1;pointer-events:none'
+      cursor.append(canvas)
+      ctx=canvas.getContext('2d')
+    }
+    const palm=Math.max(35,Math.min(76,Math.min(innerWidth,innerHeight)*.105))
+    const size=Math.ceil(palm*6)
+    const pixels=Math.round(size*Math.min(devicePixelRatio,2))
+    if(canvas.width!==pixels||canvas.style.width!==size+'px'){
+      canvas.width=canvas.height=pixels
+      canvas.style.width=canvas.style.height=size+'px'
+    }
+    const ratio=pixels/size
+    ctx.setTransform(ratio,0,0,ratio,pixels/2,pixels/2)
+    ctx.clearRect(-size/2,-size/2,size,size)
+    ctx.lineCap=ctx.lineJoin='round'
+    const points=hand.map(([x,y])=>[x*palm,y*palm])
+    const ink='#082333aa',accent=closed?'#ffd47c':'#66ffdf'
+    function stroke(color,width){
+      ctx.strokeStyle=color
+      ctx.lineWidth=width
+      ctx.stroke()
+    }
+    function dot(i,r,color){
+      ctx.beginPath()
+      ctx.arc(...points[i],r,0,2*Math.PI)
+      ctx.fillStyle=color
+      ctx.fill()
+      stroke(ink,1.5)
+    }
+    ctx.beginPath()
+    for(const [first,...rest] of paths){
+      ctx.moveTo(...points[first])
+      for(const i of rest)ctx.lineTo(...points[i])
+    }
+    stroke(ink,3.5)
+    stroke('#ffffffbb',1.5)
+    for(let i=0;i<21;i++){
+      if(i!==4&&i!==8)dot(i,i%4===0?3.5:2.3,'#ffffffdf')
+    }
+    ctx.beginPath()
+    ctx.moveTo(...points[4])
+    ctx.lineTo(...points[8])
+    ctx.setLineDash(closed?[]:[3,5])
+    stroke(ink,closed?7:4)
+    stroke(accent,closed?4:2)
+    ctx.setLineDash([])
+    dot(4,6,accent)
+    dot(8,6,accent)
+  }
+}

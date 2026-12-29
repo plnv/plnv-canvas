@@ -38,6 +38,10 @@ test('normalizes by palm size and rejects fingers far apart in depth',()=>{
   const p=measure(points,undefined,4/3)
   assert.ok(p.gap>.22&&p.gap<.23)
   assert.equal(p.x,.5)
+  assert.equal(p.hand.length,21)
+  assert.ok(p.hand[4][0]<0&&p.hand[8][0]>0)
+  assert.ok(Math.abs(p.hand[8][0]-p.hand[4][0]-p.gap)<1e-6)
+  assert.equal(p.hand[9][1],1)
   points[8].z=.18
   assert.ok(measure(points,points,4/3).gap>.5)
   points[9].y=.52
