@@ -48,3 +48,22 @@ test('normalizes by palm size and rejects fingers far apart in depth',()=>{
   assert.equal(measure(points,undefined,4/3),null)
   assert.equal(measure(undefined,undefined,4/3),null)
 })
+
+test('pinching preserves position filtering and smooths finger landmarks',()=>{
+  const pinch=new Pinch()
+  const frame=(x,gap,u)=>({x,y:.5,gap,hand:Array.from({length:21},()=>[u,0])})
+  pinch.update(frame(.5,.7,0),0)
+  const next=pinch.update(frame(.505,.27,.04),33)
+  assert.ok(next.start && next.closed)
+  assert.ok(next.x>.5 && next.x<.503)
+  assert.ok(next.hand[8][0]>0 && next.hand[8][0]<.04)
+})
+test('one bad detection cannot teleport the cursor or drop the sail',()=>{
+  const pinch=new Pinch()
+  pinch.update(sample(.2,.3),0)
+  assert.equal(pinch.update(sample(.8,.92),33),null)
+  const next=pinch.update(sample(.22,.31),66)
+  assert.ok(next.closed && !next.start && next.x<.32)
+  assert.equal(pinch.update(sample(.2,.9),99),null)
+  assert.equal(pinch.update(sample(.2,.91),132).x,.91)
+})

@@ -1,6 +1,6 @@
 const host=new URL(import.meta.url).searchParams.get('host')
 if(!host||!/^plnv-live\.[a-z0-9-]+\.workers\.dev$/.test(host))throw Error('Missing endpoint')
-const lake=location.pathname.includes('plnv-canvas'),page=lake?'lake':'portfolio'
+const lake=!!document.querySelector('app-root'),page=lake?'lake':'portfolio'
 const admin=location.hash==='#inbox'
 function count(type){
  if(!admin&&navigator.doNotTrack!=='1'&&!navigator.globalPrivacyControl)fetch('https://'+host+'/event',{method:'POST',body:page+'.'+type,keepalive:true,referrerPolicy:'origin',credentials:'omit'}).catch(()=>{})
@@ -61,7 +61,7 @@ if(!lake){
  </style><button id="open">${admin?'Inbox':ru?'Написать Евгению ↗':'Chat with Evgeny ↗'}</button>
  <section hidden><header><strong>${admin?'Inbox':ru?'Евгений Пальянов':'Evgeny Palyanov'}</strong><button aria-label="Close">×</button></header>
  <p role="status"></p><div id="feed" aria-live="polite"></div><form><textarea maxlength="700" required rows="2" aria-label="Message"></textarea><button disabled aria-label="Send">↑</button></form>
- <p><a href="https://t.me/plnv1" target="_blank" rel="noopener">Telegram · @plnv1 ↗</a></p></section>`
+ <p><a href="https://plnv.github.io/product-builder/#contact">Контакты ↗</a></p></section>`
  const get=s=>ui.querySelector(s),open=get('#open'),box=get('section'),status=get('p'),feed=get('#feed'),input=get('textarea'),send=get('form button')
  let ws,to,pending
  function line(text){const p=document.createElement('p');p.textContent=text;feed.append(p);feed.scrollTop=feed.scrollHeight;return p}

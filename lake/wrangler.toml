@@ -1,0 +1,9 @@
+name = "plnv-lake"
+main = "worker.js"
+compatibility_date = "2025-08-01"
+[[durable_objects.bindings]]
+name = "LAKE"
+class_name = "Lake"
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Lake"]

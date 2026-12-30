@@ -1,4 +1,4 @@
-<main [class.still]="paused()" [class.focus]="focusMode()" [class.day]="!scene().night">
+<main [class.still]="paused()" [class.day]="!scene().night">
   <div #view class="view" aria-hidden="true">
     <div
       class="surface"
@@ -30,6 +30,7 @@
         </canvas>
       }
     </div>
+    <canvas #guest class="guest"></canvas>
   </div>
   <div class="vignette"></div>
   <header>
@@ -57,18 +58,6 @@
         <glyph name="layers" /><span>{{ text('Слои', 'Layers') }}</span>
       </button>
     </div>
-  <button
-    class="circle expand"
-    (click)="toggleView()"
-    [attr.aria-label]="
-      focusMode() ? text('Показать интерфейс', 'Show controls') : text('Скрыть интерфейс', 'Hide controls')
-    "
-    [title]="
-      focusMode() ? text('Показать интерфейс', 'Show controls') : text('Скрыть интерфейс', 'Hide controls')
-    "
-  >
-    <glyph [name]="focusMode() ? 'shrink' : 'expand'" />
-  </button>
   </header>
   <div class="hand-cursor" aria-hidden="true" hidden></div>
 
@@ -113,6 +102,14 @@
   </section>
 
   <nav class="dock" [attr.aria-label]="text('Управление', 'Controls')">
+    @if (lake.connected()) {
+      <div class="crew glass">
+        <span>{{lake.paired() ? text('Вдвоём', 'Two sailors') : text('На озере только вы','Just you here')}}</span>
+        @if (lake.paired()) {
+          <button (click)="lake.state()==='off' || lake.state()==='error' ? call.showModal() : lake.stopVoice()">{{voiceLabel()}}</button>
+        }
+      </div>
+    }
     <output class="hand-note" aria-live="polite"></output>
     <div class="glass transport">
       <button class="weather" (click)="presets.showModal()" aria-haspopup="dialog">
@@ -289,12 +286,26 @@
       'Drag the sail with your mouse or finger. Release while moving to throw.')}}</p>
     <p>{{text('Держи руку подальше от камеры, чтобы ладонь и пальцы были видны целиком. Наведи кольцо на парус и сведи большой и указательный пальцы. Разожми, чтобы отпустить.',
       'Show your whole hand from a little farther away. Aim at the sail and pinch your thumb and index finger. Open to release.')}}</p>
-    <p>{{text('Выдох в микрофон отправит лодку к горизонту. Звук и видео остаются на устройстве.',
-      'Blow into the microphone to sail away. Audio and video stay on your device.')}}</p>
-    <a class="option" href="https://plnv.github.io/product-builder/" target="_blank" rel="noopener"
+    <p>{{text('Выдох в микрофон отправит лодку к горизонту. Жесты и ветер обрабатываются локально. Голосовой чат включается отдельно.',
+      'Blow into the microphone to sail away. Gestures and wind are processed locally. Voice chat is separate.')}}</p>
+    <a class="option" href="https://plnv.github.io/product-builder/#contact" target="_blank" rel="noopener"
       >{{ text('Евгений Пальянов', 'Evgeny Palyanov') }} ↗</a
     >
-    <a class="option" href="mailto:i-fly@mail.ru">i-fly@mail.ru</a>
-    <a class="option" href="tel:+79219483544">+7 921 948-35-44</a>
+  </article>
+</dialog>
+<dialog #call class="voice" aria-labelledby="voiceTitle" aria-describedby="voiceInfo voicePrivacy"
+  (click)="closeOnBackdrop($event, call)">
+  <article>
+    <div class="head">
+      <h2 id="voiceTitle">{{text('Голос на озере','Lake voice chat')}}</h2>
+      <button (click)="call.close()" [attr.aria-label]="text('Закрыть','Close')"><glyph name="close" /></button>
+    </div>
+    <p id="voiceInfo">{{text('У вашей лодки белый флаг, у второй — красный. Чем ближе лодки, тем лучше вы слышите друг друга.',
+      'Your flag is white. The other boat’s flag is red. Sail closer to hear each other better.')}}</p>
+    <p id="voicePrivacy">{{text('Разговор начнётся, когда вы оба включите микрофон. Видео не передаётся. При прямом соединении собеседник может узнать ваш IP-адрес.',
+      'The call starts when you both enable your microphones. No video is sent. A direct connection may reveal your IP address to the other sailor.')}}</p>
+    <button class="join" [disabled]="!lake.paired()" (click)="lake.talk(); call.close()">
+      <glyph name="mic" />{{lake.paired() ? text('Включить голос','Enable voice') : text('Собеседник вышел','The other sailor left')}}
+    </button>
   </article>
 </dialog>

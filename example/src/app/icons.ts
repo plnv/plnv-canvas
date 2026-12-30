@@ -19,8 +19,6 @@ const paths = {
   mic: 'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0V5ZM5 11v1a7 7 0 0 0 14 0v-1M12 19v3m-3 0h6',
   pause: 'M8 5v14m8-14v14',
   play: 'M6 4v16l13-8Z',
-  expand: 'M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5',
-  shrink: 'M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6',
   layers: 'M2 7l10-5 10 5-10 5L2 7Zm0 5 10 5 10-5M2 17l10 5 10-5',
   close: 'm6 6 12 12M6 18 18 6',
   dice: 'M3 6h3c5 0 7 12 12 12h3m-3-3 3 3-3 3M3 18h3c1.6 0 3-1.5 4-3m4-6c1-1.5 2.4-3 4-3h3m-3-3 3 3-3 3',
