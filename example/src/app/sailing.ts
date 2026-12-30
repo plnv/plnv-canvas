@@ -20,6 +20,10 @@ export class Sailing {
   private prevY = 0;
   private previous = 0;
   private drift = 0;
+  berth = 0;
+  neighbor?: number;
+  snapshot?: number[];
+  private bumpAt = -1;
   private velocity = 0;
   private aspect = 0;
   private impulse = 0;
@@ -157,7 +161,14 @@ export class Sailing {
           this.fall = Math.max(0, this.fall);
         }
       } else {
-        this.velocity += (10 * (this.impulse + this.crosswind * strength - this.drift) - 4.1 * this.velocity) * dt;
+        const gap = .49 + this.drift * .31 - (this.neighbor ?? -1);
+        const limit = .78 * sail / aspect;
+        if (Math.abs(gap) < limit && time > this.bumpAt) {
+          this.velocity = (Math.sign(gap) || Math.sign(this.berth)) * .96;
+          this.touch(aspect * (.49 + this.drift * .31), waterline, aspect, time, false);
+          this.bumpAt = time + .35;
+        }
+        this.velocity += (10 * (this.berth + this.impulse + this.crosswind * strength - this.drift) - 4.1 * this.velocity) * dt;
       }
       this.drift += this.velocity * dt;
       const bounded = Math.max((edge - .49) / .31, Math.min((.51 - edge) / .31, this.drift));
@@ -181,6 +192,7 @@ export class Sailing {
     const x = aspect * (0.49 + this.drift * 0.31) + (this.grabbed ? 0 : sail * Math.sin(time * 0.78) * 0.057);
     const y = waterline - this.height + sail * (rebound * .16 + bob * 0.014 - 0.09 * Math.abs(this.drift));
     const heel = 0.028 * Math.cos(time * 1.83) + 0.018 * gust + 0.09 * rebound + .16 * Math.tanh(this.velocity * (this.height ? .7 : .2));
+    this.snapshot = [x / aspect, scale, this.height, heel, y + this.height - waterline];
     this.pose = { x, y, sail };
     return { x, y, sail, heel, lift: this.height, wake: Math.min(1, splash + Math.abs(this.velocity) + Math.abs(gust) * 0.5) };
   }
@@ -188,7 +200,7 @@ export class Sailing {
 
 // Draw at a fixed resolution, with the waterline at (128, 288).
 // Both renderers use the same material for the hull, rigging and reflected sails.
-export function makeSloop() {
+export function makeSloop(guest = false) {
   const art = document.createElement('canvas');
   art.width = 256;
   art.height = 320;
@@ -207,11 +219,11 @@ export function makeSloop() {
   paint('M21 254L124 28L239 253M124 45L85 265', '', '#172c3e', 1.8);
   paint('M124 261L124 14', '', '#39262b', 5);
   paint('M126 258L126 16', '', '#ffdea2', 1.6);
-  paint('M121 17 Q101 11 76 24 L121 29Z', '#ef5733');
+  paint('M121 17 Q101 11 76 24 L121 29Z', guest ? '#ef5733' : '#ffffff', guest ? '' : '#253c563b', 1);
   paint('M119 37 Q43 143 24 222 Q83 214 119 231Z',
-    silk(24, 120, ['#ab583d','#e79c60','#ffdb95','#fff1c8','#f0b879']), '#fff0bd');
+    silk(24, 120, guest ? ['#8c182d','#e83e38','#ff956f','#fc5141'] : ['#ab583d','#e79c60','#ffdb95','#fff1c8','#f0b879']), '#fff0bd');
   paint('M134 57 Q171 159 149 231 Q184 219 231 235Z',
-    silk(136, 232, ['#bb7448','#ffe7b0','#fff2c6','#f3ac64']), '#ffe9bb');
+    silk(136, 232, guest ? ['#b32330','#ff9274','#ea352a'] : ['#bb7448','#ffe7b0','#fff2c6','#f3ac64']), '#ffe9bb');
   paint('M49 156Q75 146 119 157M34 193Q62 184 119 196M77 106Q94 105 119 110M154 173Q176 162 198 174M153 203Q183 197 213 202', '', '#8a492946', 2);
   paint('M20 225L124 235', '', '#422833', 4);
   paint('M69 261L85 240H152L181 258Z', '#283444', '#e3b277');
@@ -261,6 +273,12 @@ export function paintSurface(
     }
   }
   c.restore();
+  drawSloop(c, art, boat, h, t, water);
+}
+
+export function drawSloop(c: CanvasRenderingContext2D, art: HTMLCanvasElement,
+  boat: {x:number; y:number; lift:number; heel:number; sail:number},
+  h:number, t:number, water:boolean) {
   c.save();
   c.translate(boat.x * h, (boat.y + boat.lift) * h);
   c.save();
@@ -282,6 +300,7 @@ export function paintSurface(
   c.restore();
   c.restore();
   c.translate(0, -boat.lift * h);
+  c.scale(k, k);
   c.rotate(boat.heel);
   c.drawImage(art, -128, -288);
   c.restore();

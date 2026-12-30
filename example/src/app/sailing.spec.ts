@@ -117,3 +117,22 @@ describe('Sail hit testing', () => {
     expect(ship.frame(2,.48,0).lift).toBe(0);
   });
 });
+
+describe('Shared lake', () => {
+  it('separates the moorings and returns to solo after disconnect', () => {
+    const ship = new Sailing();
+    ship.berth = -.48;
+    for (let i=1;i<=240;i++) ship.frame(i/60,1.5,0);
+    expect(ship.snapshot![0]).toBeLessThan(.36);
+    ship.berth = 0;
+    for (let i=241;i<=480;i++) ship.frame(i/60,1.5,0);
+    expect(ship.snapshot![0]).toBeCloseTo(.49,1);
+  });
+
+  it('pushes the hull away from a nearby boat', () => {
+    const ship = new Sailing();
+    ship.neighbor = .51;
+    for (let i=1;i<=15;i++) ship.frame(i/60,1,0);
+    expect(ship.snapshot![0]).toBeLessThan(.47);
+  });
+});

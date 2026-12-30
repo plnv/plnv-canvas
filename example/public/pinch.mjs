@@ -29,24 +29,42 @@ export function measure(points,world,aspect) {
 
 export class Pinch {
   previous=null
+  suspect=false
   closed=false
   update(sample,at) {
     const last=this.previous
     const dt=last ? at-last.at : Infinity
-    const fresh=dt>0&&dt<=115
-    const closing=fresh && (last.gap-sample.gap)>Math.max(.035,.001*dt)
+    const fresh=dt>0&&dt<=175
+    const distance=fresh ? Math.hypot(sample.x-last.x,sample.y-last.y) : 0
+    // Require confirmation before teleporting the entire hand in one frame.
+    if(!this.suspect && fresh && distance>Math.max(.30,dt*.006)){
+      this.suspect=true
+      return null
+    }
+    this.suspect=false
+    const closing=fresh && dt<=115 && (last.gap-sample.gap)>Math.max(.035,.001*dt)
     const opening=fresh && (sample.gap-last.gap)>Math.max(.075,.002*dt)
     const start=!this.closed && sample.gap<=(closing ? .405 : .36)
     this.closed=start || (this.closed && sample.gap<(opening ? .375 : .445))
-    let {x,y}=sample
+    let {x,y,hand}=sample
     if(fresh){
-      // Dampen tiny movements, but follow a flick or a pinch immediately.
-      const distance=Math.hypot(x-last.x,y-last.y)
-      const alpha=start ? 1 : Math.min(1,1-Math.exp(-dt/36)+distance*19)
+      // Time-based smoothing with a faster response during intentional travel.
+      // Pinching changes the gesture immediately, never the position filter.
+      const speed=distance/Math.max(12,dt)
+      const alpha=Math.min(1,1-Math.exp(-dt/86)+speed*385)
       x=last.x+(x-last.x)*alpha
       y=last.y+(y-last.y)*alpha
+      if(hand && last.hand){
+        hand=hand.map(([u,v],i)=>{
+          const [a,b]=last.hand[i]
+          const delta=Math.hypot(u-a,v-b)
+          const finger=i===4||i===8
+          const k=Math.min(1,1-Math.exp(-dt/(finger?52:85))+delta*1.6)
+          return [a+(u-a)*k,b+(v-b)*k]
+        })
+      }
     }
-    this.previous={x,y,at,gap:sample.gap}
-    return {x,y,closed:this.closed,start,state:'free'}
+    this.previous={x,y,at,gap:sample.gap,hand}
+    return {x,y,hand,closed:this.closed,start,state:'free'}
   }
 }

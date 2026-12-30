@@ -1,5 +1,6 @@
 import { Component, DestroyRef, ElementRef, NgZone, ViewChild, computed, effect, inject, signal } from '@angular/core';
 import { PlnvCanvas2dDirective, PlnvCanvasWebglDirective } from '@plnv/canvas';
+import { SharedLake } from './lake';
 import { Breath } from './breath';
 import { Glyph } from './icons';
 import { Air2D, AirLayer, Lake2D, LakeLayer, Playback } from './layers';
@@ -41,7 +42,6 @@ const params = new URLSearchParams(location.search);
   ],
   templateUrl: './app.component.html',
   styleUrl: './app.component.css',
-  host: { '(window:keydown.escape)': 'focusMode.set(false)' },
 })
 export class AppComponent {
   readonly modes = Object.keys(labels) as Mode[];
@@ -50,6 +50,19 @@ export class AppComponent {
     !params.has('2d') && !!document.createElement('canvas').getContext('webgl2'),
   );
   readonly clock = new Playback();
+  private resizeScene = () => {};
+  readonly lake = new SharedLake(this.clock.sailing);
+  @ViewChild('guest',{static:true}) guest!: ElementRef<HTMLCanvasElement>;
+  voiceLabel() {
+    switch(this.lake.state()) {
+      case 'asking': return this.text('Отменить','Cancel');
+      case 'waiting': return this.text('Ждём ответ · Отмена','Waiting · Cancel');
+      case 'connecting': return this.text('Соединяем · Отмена','Connecting · Cancel');
+      case 'live': return this.lake.far() ? this.text('Далеко · Завершить','Too far · Hang up') : this.text('В эфире · Завершить','Live · Hang up');
+      case 'error': return this.text('Нет связи · Повторить','Voice failed · Retry');
+      default: return this.lake.invited() ? this.text('Принять вызов','Answer call') : this.text('Голосом','Voice chat');
+    }
+  }
   private readonly preference = matchMedia('(prefers-color-scheme: dark)');
   readonly dark = signal(this.preference.matches);
   readonly mic = new Breath(this.clock);
@@ -74,7 +87,6 @@ export class AppComponent {
   readonly water = signal(true);
   readonly drops = signal(true);
   readonly seed = signal(0);
-  readonly focusMode = signal(false);
   readonly pixelScale = signal(1);
   readonly results = signal<Result[]>(places);
   readonly lookup = signal<'ready' | 'busy' | 'missing' | 'error' | 'denied'>('ready');
@@ -129,30 +141,30 @@ export class AppComponent {
       document.documentElement.dataset['theme'] = night ? 'dark' : 'light';
       document.querySelector('meta[name="theme-color"]')?.setAttribute('content', night ? '#0b1a2e' : '#dae9f3');
     });
-    if (!document.hidden && !params.has('preview')) void this.mic.start();
+
     effect(() => {
       document.documentElement.lang = this.lang();
       document.title = this.text('Погода', 'Weather') + ' · @plnv/canvas';
     });
     effect(() => this.clock.setPlaying(this.playing()));
-    const resize = () => {
+    const resize = this.resizeScene = () => {
       // Keep the fill rate bounded even on Retina and 4K displays.
       const dpr = window.devicePixelRatio || 1;
       const scale = Math.min(
         1,
-        Math.sqrt(2300000 / (innerWidth * innerHeight)) / dpr,
+        Math.sqrt((document.querySelector('.camera[aria-pressed=true]') ? 1250000 : 2300000) / (innerWidth * innerHeight)) / dpr,
         3750 / (Math.max(innerWidth, innerHeight) * dpr),
       );
       this.pixelScale.set(scale);
     };
     const refresh = () => {
       this.visible.set(!document.hidden);
-      if (document.hidden) this.mic.stop();
+      if (document.hidden) { this.mic.stop(); this.lake.stopVoice(); }
       this.now.set(Date.now());
       const ttl = this.status() === 'offline' ? 120000 : 900000;
       if (!document.hidden && Date.now() - this.attempted >= ttl) this.load();
     };
-    const disconnect = () => this.mic.stop();
+    const disconnect = () => { this.mic.stop(); this.lake.stopVoice(); };
     window.addEventListener('pagehide', disconnect);
     const reconnect = () => this.load();
     resize();
@@ -223,10 +235,6 @@ export class AppComponent {
     this.paused.set(false);
     void this.mic.start();
   }
-  toggleView() {
-    this.mic.stop();
-    this.focusMode.set(!this.focusMode());
-  }
   @ViewChild('view',{static:true}) private view!: ElementRef<HTMLElement>;
   private readonly zone = inject(NgZone);
   private readonly destroy = inject(DestroyRef);
@@ -239,6 +247,15 @@ export class AppComponent {
     const abort = new AbortController();
     this.destroy.onDestroy(() => abort.abort());
     this.zone.runOutsideAngular(() => {
+      this.lake.time=()=>this.clock.time;
+      this.lake.start(this.guest.nativeElement);
+      this.destroy.onDestroy(()=>this.lake.destroy());
+      const camera = element.closest('main')?.querySelector('.camera');
+      if (camera) {
+        const observer = new MutationObserver(this.resizeScene);
+        observer.observe(camera, {attributes:true, attributeFilter:['aria-pressed']});
+        this.destroy.onDestroy(() => observer.disconnect());
+      }
       element.addEventListener('lakepalm', e => this.palm(e), {signal: abort.signal});
       for (const event of ['pointermove', 'pointerdown', 'pointerup', 'pointercancel', 'lostpointercapture'] as const) {
         element.addEventListener(event, e => this.point(e), {signal: abort.signal});

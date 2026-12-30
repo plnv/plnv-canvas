@@ -1,4 +1,4 @@
-import {Pinch} from './pinch.mjs?v=3'
+import {Pinch} from './pinch.mjs?v=4'
 
 function mount(){
   const button=document.querySelector('.transport .camera')
@@ -57,7 +57,7 @@ function mount(){
     }
     let worker,detector,frameId,lossTimer,timeout,usingFallback=false,pending=false
     let lastFrame=-1,lastSeen=-1,gesture=new Pinch()
-    let freshFrame=false
+    let freshFrame=false,nextCapture=0
     const videoFrames=!webkit&&typeof video.requestVideoFrameCallback==='function'
     const current={
       close(){
@@ -73,6 +73,7 @@ function mount(){
       }
     }
     session=current
+    notify(text('Запрашиваю доступ к камере…','Requesting camera access…'),0)
     button.setAttribute('aria-busy','true')
     label()
     function fail(){
@@ -81,14 +82,11 @@ function mount(){
       stop()
       notify(camera?text('Не удалось включить жесты','Hand tracking failed'):text('Камера недоступна. Потяни парус вручную','Camera unavailable. Drag the sail instead'))
     }
-    function showHand(){
-      notify(text('Отведи руку от камеры, чтобы ладонь и пальцы были видны целиком.','Show your whole hand, including your fingertips. Move back from the camera.'),0)
-    }
+    let cadence=33
     function lose(){
       lastSeen=-1
       gesture=new Pinch()
       release()
-      showHand()
     }
     function result(sample,at){
       pending=false
@@ -97,27 +95,31 @@ function mount(){
       if(freshFrame && worker)capture()
       if(worker&&performance.now()-at>180)return
       if(!sample){
-        if(lastSeen>=0&&at-lastSeen>105)lose()
+        if(lastSeen>=0&&at-lastSeen>155)lose()
         return
       }
-      clearTimeout(lossTimer)
       if(lastSeen>=0&&at-lastSeen>175)lose()
-      lastSeen=at
-      lossTimer=setTimeout(lose,185)
       const detail=gesture.update(sample,at)
+      if(!detail)return
+      clearTimeout(lossTimer)
+      // Interpolate the overlay between inference results. Grip events still
+      // use the newest sample immediately and never wait for the animation.
+      if(lastSeen>=0)cadence+=.35*(Math.min(90,at-lastSeen)-cadence)
+      const first=lastSeen<0 || cursor.hidden
+      lastSeen=at
+      lossTimer=setTimeout(lose,225)
       view.dispatchEvent(new CustomEvent('lakepalm',{detail}))
       if(detail.state==='inactive'){cursor.hidden=true;return}
-      drawHand(sample.hand,detail.closed)
-      cursor.hidden=false
+      drawHand(detail.hand,detail.closed)
       const state=detail.state
       if(button.dataset.tracking!==state){
         cursor.dataset.state=button.dataset.tracking=state
-        if(state==='held')notify('',0)
-        else if(state==='near')notify(detail.closed ? text('Разожми пальцы','Open your fingers') : text('Сведи большой и указательный пальцы','Pinch your thumb and index finger'),3500)
-        else notify(text('Двигай рукой, чтобы навести кольцо на парус','Move your hand to aim the ring at the sail'),4500)
       }
+      const duration=first ? 0 : Math.min(state==='held'?32:70,Math.round(cadence*.9))
+      cursor.style.transitionDuration=duration+'ms'
       cursor.style.transform='translate3d('+detail.x*innerWidth+'px,'+detail.y*innerHeight+'px,0)'
       cursor.classList.toggle('pinched',detail.closed)
+      cursor.hidden=false
     }
     function schedule(){
       frameId=videoFrames?video.requestVideoFrameCallback(frame):requestAnimationFrame(frame)
@@ -128,7 +130,8 @@ function mount(){
       const mediaTime=meta?.mediaTime??video.currentTime
       // Drop intermediate frames, never enqueue a backlog of camera images.
       if(!webkit&&mediaTime===lastFrame)return
-      if(webkit&&now-lastFrame<33)return
+      if((!videoFrames||!worker)&&now<nextCapture)return
+      nextCapture=now+30
       lastFrame=webkit?now:mediaTime
       freshFrame=true
       if(!pending)capture()
@@ -150,7 +153,12 @@ function mount(){
           if(session===current&&worker===thread)fallback()
         }
       }else if(detector){
-        try{result(detector.detect(video,at),at)}
+        try{
+          const sample=detector.detect(video,at)
+          // Leave time for the lake to render when no worker is available.
+          nextCapture+=Math.min(80,Math.max(0,2*(performance.now()-at)-30))
+          result(sample,at)
+        }
         catch{fail()}
       }else pending=false
     }
@@ -158,18 +166,21 @@ function mount(){
     function ready(){
       clearTimeout(timeout)
       button.removeAttribute('aria-busy')
-      showHand()
+      notify(text('Наведи кольцо на парус и сведи пальцы','Aim at the sail and pinch'),5500)
       pending=false
       if(!started){started=true;schedule()}
     }
     async function fallback(){
       if(session!==current||usingFallback)return
       usingFallback=true
+      button.setAttribute('aria-busy','true')
+      notify(text('Загружаю модуль жестов…','Loading hand tracking…'),0)
       worker?.terminate()
       worker=null
       clearTimeout(timeout)
+      timeout=setTimeout(fail,25000)
       try {
-        const {makeDetector}=await import('./detector.mjs?v=3')
+        const {makeDetector}=await import('./detector.mjs?v=4')
         if(session!==current)return
         const local=await makeDetector()
         if(session!==current){local.close();return}
@@ -179,18 +190,18 @@ function mount(){
     }
     try{
       const stream=await navigator.mediaDevices.getUserMedia({
-        video:{width:{ideal:640},height:{ideal:480},facingMode:'user',frameRate:{ideal:webkit?30:60,max:60}},audio:false
+        video:{width:{ideal:480},height:{ideal:360},facingMode:'user',frameRate:{ideal:30,max:30}},audio:false
       })
       if(session!==current){stream.getTracks().forEach(track=>track.stop());return}
+      notify(text('Загружаю модуль жестов…','Loading hand tracking…'),0)
       video.srcObject=stream
       stream.getVideoTracks()[0].onended=()=>{if(session===current)stop()}
       await video.play()
       if(session!==current)return
-      notify(text('Включаю жесты…','Starting hand tracking…'),0)
-      if(webkit||!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap)return fallback()
+      if(typeof Worker!=='function'||!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap)return fallback()
       try{
-        const thread=worker=new Worker(new URL('./hand-worker.js?v=3',import.meta.url))
-        timeout=setTimeout(fallback,17000)
+        const thread=worker=new Worker(new URL('./hand-worker.js?v=5',import.meta.url))
+        timeout=setTimeout(fail,45000)
         thread.onerror=fallback
         thread.onmessage=({data})=>{
           if(session!==current||worker!==thread)return
@@ -202,10 +213,6 @@ function mount(){
     }catch{fail()}
   }
   button.onclick=start
-  if(!new URLSearchParams(location.search).has('preview')){
-    if(!document.hidden)start()
-    else document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!session)start()},{once:true})
-  }
 }
 mount()
 
@@ -223,7 +230,7 @@ function handOverlay(cursor){
     }
     const palm=Math.max(35,Math.min(76,Math.min(innerWidth,innerHeight)*.105))
     const size=Math.ceil(palm*6)
-    const pixels=Math.round(size*Math.min(devicePixelRatio,2))
+    const pixels=Math.round(size*Math.min(devicePixelRatio,1.5))
     if(canvas.width!==pixels||canvas.style.width!==size+'px'){
       canvas.width=canvas.height=pixels
       canvas.style.width=canvas.style.height=size+'px'
